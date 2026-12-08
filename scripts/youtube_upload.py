@@ -95,9 +95,12 @@ def credentials(workflow: str) -> dict:
     2. `<WORKFLOW>_REFRESH_TOKEN` in this project's `.env`;
     3. for `forchi` only: its own `.env` (`YOUTUBE_REFRESH_TOKEN`), then its jobs database
        (`kv` table, key `youtube_refresh_token`) — read in place, never copied.
-    """
-    client_id, client_secret = shared_client(workflow)
 
+    The sealed token **carries its own client**, so the shared client in `.env` is only needed when
+    the token does not. Demanding it first refused to post on a host where the env had no client
+    (2026-12-08: the scheduler gated both channels with "no OAuth client found" while the sealed
+    token was complete and the upload would have succeeded).
+    """
     if workflow != "forchi":
         import youtube_auth
 
@@ -107,11 +110,17 @@ def credentials(workflow: str) -> dict:
             cred = {}
         token = (cred.get("refresh_token") or env(workflow.upper() + "_REFRESH_TOKEN"))
         if token:
-            return {"client_id": cred.get("client_id") or client_id,
-                    "client_secret": cred.get("client_secret") or client_secret,
+            client_id = cred.get("client_id") or ""
+            client_secret = cred.get("client_secret") or ""
+            if not (client_id and client_secret):
+                client_id, client_secret = shared_client(workflow)
+            return {"client_id": client_id,
+                    "client_secret": client_secret,
                     "refresh_token": token}
         raise SystemExit(f"{workflow}: no refresh token. Run once, signed in as that channel's Google "
                          f"account:\n  python scripts\\youtube_auth.py --workflow {workflow}")
+
+    client_id, client_secret = shared_client(workflow)
 
     token = read_env(FORCHI_ENV, "YOUTUBE_REFRESH_TOKEN") or token_from_jobs_db()
     if not token:
