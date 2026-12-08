@@ -1,27 +1,30 @@
 ---
 name: x-vps-deploy
-description: 'How the two X channels are deployed and run on 169.58.212.7: the file layout, the systemd units and timers, what has to be uploaded that git cannot carry, and the ordering that stops two machines double-posting. Use when the schedule stops, when redeploying after a code change, when a pass must be run by hand, or when deciding where a render or a log lives now that the laptop is no longer the host.'
+description: 'How the two X channels are deployed and run on 178.18.245.136:/opt/x: the file layout, the systemd units and timers, what has to be uploaded that git cannot carry, and the ordering that stops two machines double-posting. Use when the schedule stops, when redeploying after a code change, when a pass must be run by hand, or when deciding where a render or a log lives now that the laptop is no longer the host.'
 ---
 
-# The pipeline lives on the VPS
+# The pipeline lives on the host, in `/opt/x`
 
-Moved from `C:\Users\hp\Downloads\X` (a laptop) to `169.58.212.7:/root/X` on **2026-11-03**, because the laptop
-slept from 01:50 to 11:34 and the morning's videos simply did not exist. A pipeline that depends on someone's
-laptop staying open is not a pipeline.
+Moved from `C:\Users\hp\Downloads\X` (a laptop) to a server on **2026-11-03**, because the laptop slept from 01:50
+to 11:34 and the morning's videos simply did not exist. A pipeline that depends on someone's laptop staying open is
+not a pipeline.
+
+On **2026-12-08** the dedicated VPS was removed and the pipeline moved to the shared host, in a tree of its own —
+`/opt/x`, never inside `/opt/forchi` or another product's directory. Everything below describes that host.
 
 | | Where |
 | :--- | :--- |
-| Code, config, docs | the repo — `C:\Users\hp\Downloads\X` here, `/root/X` there (a clone of `Moorejae/Xsocial`) |
-| Media (`jephtah/`, `emmanuel/`) | **both machines, one copy each, on purpose.** The laptop is where clips are added and labelled; the VPS renders from its own copy. `scripts/sync_media.py` keeps them in step |
-| Renders, logs, ledger, state | **VPS only**, under `/root/X/out/` |
-| Python | `/root/X/.venv` (cryptography, fonttools, numpy, pillow). ffmpeg is the distro's, 6.1.1 |
+| Code, config, docs | the repo — `C:\Users\hp\Downloads\X` here, `/opt/x` there (a clone of `Moorejae/Xsocial`, owned by user `x`) |
+| Media (`jephtah/`, `emmanuel/`) | **both machines, one copy each, on purpose.** The laptop is where clips are added and labelled; the host renders from its own copy. `scripts/sync_media.py` keeps them in step |
+| Renders, logs, ledger, state | **host only**, under `/opt/x/out/` |
+| Python | `/opt/x/.venv` (cryptography, fonttools, numpy, pillow). ffmpeg is the distro's, 6.1.1 |
 | Schedule | `x-daily.timer` (15 min) → `scripts/x_daily.sh`; `x-watchdog.timer` (30 min) → `scripts/x_watchdog.sh` |
 
 ## When to use
 
 - A video did not appear and you need to know whether the timer, the tests, or the pass failed.
-- You changed code here and the VPS needs it.
-- You need to run a pass by hand on the VPS.
+- You changed code here and the host needs it.
+- You need to run a pass by hand on the host.
 - You are tempted to re-enable the Windows tasks — read the ordering rule below first.
 
 ## The ordering rule that prevents a double post
@@ -43,7 +46,7 @@ Done on 2026-11-03 in exactly that order: the Windows tasks were disabled *befor
 | Item | Why | How |
 | :--- | :--- | :--- |
 | `jephtah/`, `emmanuel/` | git-ignored media, 443 MB, 119 files — **both machines keep a copy**: the laptop is where clips are added, the VPS is what renders | `python scripts\sync_media.py` (sends only what differs; `--verify` for a comparison) |
-| `Gemini api key` | git-ignored, by shape | `python scripts\vps.py --put "Gemini api key" "/root/X/Gemini api key"` |
+| `Gemini api key` | git-ignored, by shape | `python scripts\vps.py --put "Gemini api key" "/opt/x/Gemini api key"` |
 | `.env` | git-ignored | build it and `--put`; never echo it |
 | `secrets/master.key`, `secrets/youtube/*.json` | sealed tokens | `--put` each |
 | `out/publish_ledger.json`, `out/schedule_state.json`, `out/<wf>/usage.json`, `out/script_usage.json` | state, so the new host does not re-post | `--put` |
@@ -68,7 +71,7 @@ this reason; a size comparison reported four unchanged files as drift on every r
 
 **`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` must be in the VPS `.env`.** On the laptop the credential chain
 falls back to `C:\Users\hp\forchi\.env`, which does not exist on the VPS, so `--check` and any consent link fail
-with *"no OAuth client found"*. Copy the two values from that file into `/root/X/.env` once. Posting still works
+with *"no OAuth client found"*. Copy the two values from that file into `/opt/x/.env` once. Posting still works
 without them (the sealed token carries its own client), but re-authorisation does not.
 
 ## Media transfer: `scp -r` for the first copy, `sync_media.py` for every one after
@@ -79,7 +82,7 @@ The first copy is a bulk transfer; after that, use the script so only difference
 | :--- | :--- |
 | `tar -czf - dir \| ssh "tar -xzf -"` | **died at 17 MB** with `gzip: unexpected end of file` — the pipe closed early |
 | `tar -czf media.tgz` locally first | **access violation**, exit `-1073741819`, 17 MB written |
-| `scp -i <key> -q -r jephtah emmanuel root@169.58.212.7:/root/X/` | worked, ~800 KB/s, 443 MB in about 14 minutes total |
+| `scp -i <key> -q -r jephtah emmanuel root@178.18.245.136:/opt/x/` | worked, ~800 KB/s, 443 MB in about 14 minutes total |
 
 `scp -r` is slower to start and has no progress bar with `-q`, but it finishes. Re-running it for a partially
 copied folder re-sends that folder, which is fine at this size.
@@ -117,9 +120,9 @@ Measured 2026-11-03, both sides identical: `jephtah` 251,284,238 bytes / 65 file
 python scripts\vps.py "systemctl start x-daily.service; journalctl -u x-daily -n 40 --no-pager --output=cat"
 
 # state and logs
-python scripts\vps.py "tail -25 /root/X/out/scheduler.log"
-python scripts\vps.py "tail -10 /root/X/out/watchdog.log"
-python scripts\vps.py "tail -5 /root/X/out/tests.log"
+python scripts\vps.py "tail -25 /opt/x/out/scheduler.log"
+python scripts\vps.py "tail -10 /opt/x/out/watchdog.log"
+python scripts\vps.py "tail -5 /opt/x/out/tests.log"
 python scripts\vps.py "systemctl list-timers 'x-*' --no-pager"
 ```
 
@@ -132,8 +135,8 @@ it, which is what `--file` is for.
 cd C:\Users\hp\Downloads\X
 git add -A; git commit -m "..."; git push origin main
 
-python scripts\vps.py "cd /root/X && git pull --ff-only && systemctl restart x-daily.timer x-watchdog.timer"
-python scripts\vps.py "cd /root/X && /root/X/.venv/bin/python tests/run_tests.py | tail -3"
+python scripts\vps.py "cd /opt/x && git pull --ff-only && systemctl restart x-daily.timer x-watchdog.timer"
+python scripts\vps.py "cd /opt/x && /opt/x/.venv/bin/python tests/run_tests.py | tail -3"
 ```
 
 `git pull` never touches the media, the `.env`, `secrets/` or `out/` — all ignored — so a pull is safe.
@@ -143,7 +146,7 @@ python scripts\vps.py "cd /root/X && /root/X/.venv/bin/python tests/run_tests.py
 and `scripts/x_watchdog.sh` on 2026-11-03. Remove the uploaded copies first, then pull, then fix the modes:
 
 ```bash
-cd /root/X
+cd /opt/x
 rm -f scripts/x_daily.sh scripts/x_watchdog.sh
 git pull --ff-only
 sed -i 's/\r$//' scripts/x_daily.sh scripts/x_watchdog.sh
@@ -155,7 +158,7 @@ chmod +x scripts/x_daily.sh scripts/x_watchdog.sh
 | Question | Command |
 | :--- | :--- |
 | is the timer alive? | `systemctl list-timers 'x-*' --no-pager` |
-| did the last pass run, and what did it do? | `tail -25 /root/X/out/scheduler.log` |
+| did the last pass run, and what did it do? | `tail -25 /opt/x/out/scheduler.log` |
 | did it fail, and why? | `journalctl -u x-daily -n 40 --no-pager --output=cat` |
 | what does YouTube actually have? | `python scripts\youtube_upload.py --workflow <wf> --check` from the VPS |
 

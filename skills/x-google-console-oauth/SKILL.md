@@ -37,14 +37,14 @@ secret). Nothing about the two projects should be shared — not the project, no
 
 ## Why a Desktop client and a loopback URI
 
-The uploader runs unattended on `169.58.212.7` and never needs to receive a browser request. So consent happens
+The uploader runs unattended on `178.18.245.136` and never needs to receive a browser request. So consent happens
 once, on a workstation, and produces a long-lived **refresh token**:
 
 | Option | Verdict |
 | :--- | :--- |
 | Desktop app + `http://localhost:8765/<workflow>/callback` | **Use this.** No domain, no TLS, no inbound server. Google accepts any loopback port for an installed-app client |
 | Web app + `https://<domain>/oauth/<workflow>/callback` | Correct once a domain points at the VPS over TLS. Needed only if the callback must be public |
-| Web app + `http://169.58.212.7/…` | **Refused.** Google requires a public top-level domain with HTTPS; it will not register a bare IP |
+| Web app + `http://178.18.245.136/…` | **Refused.** Google requires a public top-level domain with HTTPS; it will not register a bare IP |
 | OOB / copy-paste flow | Gone. Removed by Google; do not design around it |
 
 `scripts/youtube_auth.py` generates the consent URL and runs the loopback listener. The secret never appears in the
@@ -101,17 +101,17 @@ Those pages are generated, not hand-written, so both clients get the same comple
 
 ```powershell
 python scripts\build_site.py      # render config/workflows.json -> web/site/
-python scripts\deploy_site.py     # nginx on 169.58.212.7, root /srv/x-site, serve :80
+python scripts\deploy_site.py     # copy to /opt/x/site, verify through x-site.service on 127.0.0.1:8082
 ```
 
 `web/site/index.html` plus `<workflow>/{index,privacy,terms}.html`. To reword a page, edit the template in
 `scripts/build_site.py` and re-run — do not edit `web/site/` by hand, it is output.
 
-**Still open as of 2026-10-27:** the pages are served on the bare IP (`http://169.58.212.7/jephter/privacy.html`
-returns 200 from outside). That is enough to draft and review them, but **not** enough for verification: Google
-needs a real domain over HTTPS. The remaining step is a domain → A record to `169.58.212.7` → `certbot --nginx` on
-`vmi3701960`, then replace `site_host` in `config/workflows.json`. One domain with `/jephter/` and `/emmanuel/`
-paths is enough for both.
+**Still open as of 2026-12-08:** the pages are deployed and answered by `x-site.service` on the host's loopback
+(`127.0.0.1:8082`), which is enough to draft and review through an SSH tunnel but **not** enough for verification.
+The shared host's only public `443` belongs to another product, so publishing them needs the owner to pick a
+hostname and a place in that edge — this project may not edit the shared ingress. Once that exists, replace
+`site_host` in `config/workflows.json`. One hostname with `/jephter/` and `/emmanuel/` paths is enough for both.
 
 ## Failure catalogue
 
@@ -264,7 +264,7 @@ keeps the token, because that is the 2026-11-01 lesson where a 403 threw away tw
 
 ### Re-authorising on the laptop leaves the host holding the old token
 
-The pipeline runs on `169.58.212.7`, the browser is on the laptop. `--serve` saves a token **on the laptop**, and the
+The pipeline runs on `178.18.245.136`, the browser is on the laptop. `--serve` saves a token **on the laptop**, and the
 host keeps refreshing its own older one, so the channel goes quiet a week later with nothing pointing at the cause.
 `--push` closes that half-step — it copies the sealed file and then makes the **host's own uploader** name the channel:
 
@@ -293,11 +293,11 @@ python scripts\youtube_auth.py --workflow emmanuel --access-token
 # emmanuel: access token ok (...) for <channel title> (<channel id>)
 ```
 
-Then, from outside the machine:
+Then, from the host itself (the port is loopback-only on purpose):
 
-```powershell
-(Invoke-WebRequest http://169.58.212.7/jephter/privacy.html -UseBasicParsing).StatusCode   # 200
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8082/jephter/privacy.html   # 200
 ```
 
-A 200 here is evidence the pages are served. It is **not** evidence Google will accept them — that needs the domain
-step above.
+A 200 here is evidence the pages are served. It is **not** evidence Google will accept them — that needs the public
+hostname step above.

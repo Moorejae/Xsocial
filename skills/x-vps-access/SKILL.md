@@ -1,68 +1,76 @@
 ---
 name: x-vps-access
-description: 'Reach this project''s Contabo VPS (169.58.212.7, vmi3701960) from Windows: the key that works and where it lives, the password fallback, the vps.py runner that avoids every quoting layer, the two traps that cost time (the 0-byte ssh on PATH, and ssh-keygen turning -N "" into a literal passphrase), the credentials that do NOT work so they are not retried, and the recovery path through the Contabo panel. Use when you need to run anything on this server, when a connection is refused, or when a new agent needs to know how to get in.'
+description: 'Reach the host this project now runs on (178.18.245.136, Contabo vmi3576435) from Windows: the one key that works, the fact that it is a SHARED host where X owns only /opt/x, the vps.py runner that removes every quoting layer, why the pipeline runs as user x rather than root, and the traps that cost time (the 0-byte ssh on PATH, ssh-keygen turning -N "" into a literal passphrase, git "dubious ownership" in an x-owned tree). Use when you need to run anything on that server, when a connection is refused, or when a new agent needs to know how to get in without touching another product.'
 ---
 
-# Reaching this project's VPS
+# Getting in — a shared host, and only our corner of it
 
-One host, two working credentials, and a short list of things that look like credentials and are not. Read this
-instead of probing, because every probe against a live server leaves a trace and the answers are already known.
+`178.18.245.136` is **shared**. ForChi (`/opt/forchi`, `/opt/voice`, `/opt/v61`), REZMO (`/opt/rezmo*` and every
+container) and this project (`/opt/x`) are tenants on one machine. There is exactly one public `443`, and it belongs
+to REZMO's ingress. Log in as root to deploy, act only inside `/opt/x`, and read [AGENTS.md](../../AGENTS.md) §1 first.
 
 ## When to use
 
-- You need to run a command, copy a file, or restart a service on `169.58.212.7`.
+- You need to run a command, copy a file, or restart an `x-*` unit on that host.
 - A connection is refused and you need to know whether it is the credential, the key, or the network.
-- You are a new agent and need to know how to get in before you can do anything.
+- You are a new agent and need the way in before you can do anything.
 
 ## The host
 
 | | |
 | :--- | :--- |
-| Address | `169.58.212.7`, PTR `vmi3701960.contaboserver.net` |
-| Contabo instance | `vmi3701960` |
-| OS | Ubuntu 24.04.5 LTS |
-| Shape | 6 vCPU, 11 960 MB RAM, 193 GB disk (1.9 GB used at bootstrap) |
-| Login | `root`, port 22 |
-| **Not** REZMO | REZMO production is `178.18.245.136`. Never touch it. See [AGENTS.md](../../AGENTS.md) section 1. |
+| Address | `178.18.245.136` |
+| Contabo instance | `vmi3576435`, Ubuntu 24.04.5 LTS, 6 vCPU / 12 GB / 193 GB |
+| Login | `root`, port 22, key only |
+| Pipeline user | **`x`** — `x-daily`, `x-watchdog` and `x-site` all run as it |
+| What we own | `/opt/x` and those three units. Nothing else |
+| What we must not touch | `/opt/forchi`, `/opt/voice`, `/opt/v61`, `/opt/rezmo*`, any `rezmo-*` container, `docker`, the shared edge config |
+| Old host | `169.58.212.7` — **removed 2026-12-08**. Not a target, not a fallback |
 
 ## The supported way in
 
 ```powershell
 cd C:\Users\hp\Downloads\X
 python scripts\vps.py --check
-python scripts\vps.py "systemctl --failed --no-pager"
+python scripts\vps.py "systemctl list-timers 'x-*' --no-pager"
+python scripts\vps.py "runuser -u x -- git -C /opt/x log --oneline -1"
 python scripts\vps.py --file deploy.sh
-python scripts\vps.py --put local.txt /root/local.txt
+python scripts\vps.py --put local.txt /opt/x/local.txt
 ```
 
-`vps.py` reads `.env`, connects, **writes your command to a file on the server and runs that file**, then prints stdout,
-stderr and `__EXIT__=<code>`, and deletes the file. The indirection is the point: it removes every quoting layer between
-PowerShell, SSH and bash, which is where `$`, backticks, quotes and `&&` get silently mangled.
+`vps.py` reads `.env` (`CONTABO_IP_ADDRESS`, `REMOTE_ROOT=/opt/x`), connects, **writes your command to a file on the
+server and runs that file**, then prints stdout, stderr and `__EXIT__=<code>`, and deletes the file. The indirection
+is the point: it removes every quoting layer between PowerShell, SSH and bash, which is where `$`, backticks, quotes
+and `&&` get silently mangled.
 
-It tries the **key first, then the password**, and prints which one it used on stderr. That ordering matters: a broken
-key should degrade to the password rather than lock the project out.
-
-## The two credentials
+## The credential
 
 | | |
 | :--- | :--- |
-| **Key** (primary) | `CONTABO_SSH_KEY_PATH` -> `C:\Users\hp\.ssh\x-vps-ed25519`, ED25519, **unencrypted**, comment `x-vps-20261027` |
-| **Password** (fallback) | `CONTABO_LOGIN_PASSWORD` in `.env` |
-| Server side | the key's public half is the only line in `/root/.ssh/authorized_keys` (`SHA256:53648u+PI8sgDOcXTQTdIy6N+4h4RmXkgnM0lPSSMJQ`) |
+| **Key** | `CONTABO_SSH_KEY_PATH` -> `C:\Users\hp\.ssh\vmi3576435-ed25519`, ED25519, unencrypted |
+| **Password** | none. `CONTABO_LOGIN_PASSWORD` is empty on purpose — the only password this project held belonged to the deleted VPS |
+| Server side | that key is accepted for `root` |
 
-Confirmed working 2026-10-27 both through `vps.py` (`connected ... over key x-vps-ed25519`) and with a key-only client
-that passed no password and set `look_for_keys=False`.
+Confirmed working 2026-12-08: `vmi3576435 / root / Ubuntu 24.04.5 LTS / cores: 6` from a key-only client.
+
+## Two identities, on purpose
+
+Root deploys. The pipeline runs as `x`, with `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` and
+`ReadWritePaths=/opt/x`. Consequences you will meet:
+
+- Anything run by hand as `x` needs `runuser -u x -- …`, because `/opt/x` is `x`-owned and root is not the owner.
+- Files you upload as root end up root-owned; `chown -R x:x` them, or the next `git pull` as `x` refuses them.
+- The units cannot read `/opt/forchi/.env`. That is why the six mail settings live in `/opt/x/.env` (see
+  [AGENTS.md](../../AGENTS.md) §9).
 
 ## Dead ends — do not retry these
 
-Each was tried once and failed. Retrying them costs time and adds noise to the server's auth log.
-
 | Attempted | Result |
 | :--- | :--- |
-| REZMO's key `keys\rezmo-contabo-ed25519.key` | denied. **Do not copy it here** — the two projects share no credential on purpose. |
-| `keys\rezmo-vm-ed25519.key`, `keys\rezmo-vm-rsa.key` | denied / invalid key file |
-| the root password in ForChi's `.env` | denied (different host) |
-| Contabo REST API with the `CONTABO_CLIENT_ID` / `_SECRET` from ForChi's `.env` | `401 unauthorized_client` — invalid. Mint a fresh API client in the panel if you need API access. |
+| `C:\Users\hp\.ssh\x-vps-ed25519` (the old VPS's key) on this host | refused — the key was never installed here, and the host it belonged to is gone |
+| `C:\Users\hp\.ssh\id_ed25519` as `root@178.18.245.136` | refused |
+| `forchi@178.18.245.136` with the deploy key | refused — that user has no such key, and this project is not ForChi |
+| a REZMO key (`keys\rezmo-*.key`) | never. Different product, different trust boundary |
 
 ## Trap 1 — `ssh` on PATH does nothing
 
@@ -70,11 +78,12 @@ Each was tried once and failed. Retrying them costs time and adds noise to the s
 `ssh host "systemctl restart x"` therefore reports success while doing nothing.
 
 ```powershell
-& 'C:\Windows\System32\OpenSSH\ssh.exe' -i $key root@169.58.212.7 "hostname"
+& 'C:\Windows\System32\OpenSSH\ssh.exe' -i $key root@178.18.245.136 "hostname; id -un"
 ```
 
-The tell is an exit code of 0 beside an empty log. Also do not pipe an `ssh` call in PowerShell (`... 2>&1 | Select-Object`
-fails with *"Cannot run a document in the middle of a pipeline"*); redirect with `*>` and read the file.
+The tell is an exit code of 0 beside an empty log. Also do not pipe an `ssh` call in PowerShell
+(`... 2>&1 | Select-Object` fails with *"Cannot run a document in the middle of a pipeline"*); redirect with `*>` and
+read the file.
 
 ## Trap 2 — `ssh-keygen -N '""'` makes an encrypted key
 
@@ -85,17 +94,23 @@ unattended:
 paramiko.ssh_exception.PasswordRequiredException: Private key file is encrypted
 ```
 
-Generate through `cmd.exe`, where an empty argument is passed as empty:
-
-```powershell
-& $env:ComSpec /c "`"C:\Windows\System32\OpenSSH\ssh-keygen.exe`" -t ed25519 -N `"`" -C x-vps-20261027 -f `"$keyPath`" -q"
-```
-
-Then **prove** it is unencrypted — an unencrypted key prints its public half instead of prompting:
+Generate through `cmd.exe`, where an empty argument is passed as empty, then **prove** it is unencrypted (an
+unencrypted key prints its public half instead of prompting):
 
 ```powershell
 & $env:ComSpec /c "`"C:\Windows\System32\OpenSSH\ssh-keygen.exe`" -y -f `"$keyPath`" -P `"`""
 ```
+
+## Trap 3 — git says "dubious ownership" in `/opt/x`
+
+`/opt/x` is owned by `x`; root is a different owner, and modern git refuses to work in a tree it does not own.
+
+```bash
+runuser -u x -- git -C /opt/x pull --ff-only
+```
+
+Do **not** add `/opt/x` to root's `safe.directory`. That silences the warning and hides the real mistake — commands
+that touch the worktree should run as its owner.
 
 ## Verifying a command actually ran
 
@@ -105,20 +120,12 @@ Then **prove** it is unencrypted — an unencrypted key prints its public half i
 hostname; id -un; date -Is
 ```
 
-If those lines do not come back, nothing ran, whatever the status said. This is the same rule the deployment runbooks
-use: a marker written before the thing it describes exists is a guess.
+If those lines do not come back, nothing ran, whatever the status said.
 
 ## Recovery, in order
 
-1. `python scripts\vps.py --check` and read the **last** line — it names the methods tried and the last error.
-2. Wrong or rotated password: `my.contabo.com` -> instance `vmi3701960` -> initial password, or **reset password**; put
-   it in `CONTABO_LOGIN_PASSWORD`.
-3. Key removed server-side: `python scripts\vps.py --install-key "$env:USERPROFILE\.ssh\x-vps-ed25519.pub"` — needs the
-   password to work, which is why the password should not be deleted until key access is confirmed.
-4. SSH itself refused: the box is not reachable. Contabo panel -> restart, or **rescue mode**.
-
-## Building on this server
-
-Nothing is installed here yet: no application, no reverse proxy, no TLS. When you add something that runs unattended,
-read `build-fallbacks` in the shared skill library first — supervision, retry and an alert that reaches a human are part
-of shipping, not a later hardening pass.
+1. `python scripts\vps.py --check` and read the **last** line — it names the method tried and the error.
+2. Key removed or rotated: get onto the box through the Contabo panel (`vmi3576435` -> console or rescue mode) and
+   append the public key to `/root/.ssh/authorized_keys`. There is no password fallback to do it for you.
+3. SSH itself refused: the host is down. Contabo panel -> restart or rescue. Remember two other products live there;
+   a restart is not a private action, so say so before doing it.

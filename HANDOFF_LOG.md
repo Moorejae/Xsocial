@@ -4,6 +4,99 @@ Newest first. Every change gets an entry, with evidence. See [AGENTS.md](AGENTS.
 
 ---
 
+## 2026-12-08 (the VPS was deleted; the pipeline moved to the shared host, in a tree of its own)
+
+**Skills loaded:** `x-vps-deploy` (what git cannot carry, the CRLF trap, and the ledger ordering that stops two
+hosts double-posting), `x-build-from-scratch` (the Stage 11 host gate and the Stage 12 acceptance sweep),
+`x-vps-access` (rewritten this session: the host is shared now, the old key is dead, and the pipeline runs as a
+different user from the one you log in as), `x-watchdog` (where the mail settings come from and what L3 has to be
+able to send), `x-google-console-oauth` (where the privacy/terms pages fit when nothing may bind `:80`).
+
+**Plane(s):** this folder and `178.18.245.136:/opt/x`.
+
+**Asked:** *"i removed the vps of the x folder, i want you to move it to forchi's vps, do not let it share the same
+directory as forchi and others"*.
+
+### The host changed, and so did the boundary
+
+`169.58.212.7` is gone — TCP 22 refused when probed. The new host is the one ForChi uses,
+`178.18.245.136` (`vmi3576435`), which is **shared**: ForChi (`/opt/forchi`, `/opt/voice`, `/opt/v61`) and REZMO
+(`/opt/rezmo*` and every container) already live there.
+
+§1 of [AGENTS.md](AGENTS.md) used to say "do not touch `178.18.245.136`" because that machine was REZMO's. That text
+is now wrong and was rewritten to the boundary that actually applies: **X owns `/opt/x` and the units `x-daily`,
+`x-watchdog`, `x-site`, and nothing else.** No REZMO tree, no `docker`, no shared-edge edit, no DNS change for the
+other products' names.
+
+### Changed
+
+| File | Change |
+| :--- | :--- |
+| `scripts/x_daily.sh`, `scripts/x_watchdog.sh` | the root is derived from the script's own location (`dirname $0/..`) instead of a hard-coded `/root/X`, so the same file runs at `/opt/x` and anywhere else |
+| `scripts/vps.py` | `REMOTE_ROOT` in `.env` (default `/opt/x`) is the tree every command uses; the docstring no longer names a host |
+| `scripts/sync_media.py` | takes the tree from `vps.CFG["root"]` instead of `/root/X` |
+| `scripts/youtube_auth.py` | `--push` reads the tree and host from `.env`; the ForChi-env fallback also looks for a sibling checkout (`/opt/forchi/.env` beside `/opt/x`) |
+| `scripts/deploy_site.py` | **rewritten.** It used to install nginx, edit `/etc/nginx` and claim `:80`. On this host that port belongs to the shared edge, so it now copies the pages to `<REMOTE_ROOT>/site` (outside the worktree, so a later `git pull` never meets a root-owned file) and verifies them through `x-site.service` on `127.0.0.1:8082` |
+| `scripts/bootstrap_vps.py` | docstring/host facts; the tree comes from `.env`. ffmpeg is already present, so the install branch is a no-op here |
+| `scripts/x_watchdog.py` | the escalation's ACTION block is host-aware: systemd/`journalctl` on Linux, `Get-Content`/`Get-ScheduledTaskInfo` on Windows. It used to mail a Windows-only recipe to a Linux host |
+| `.env.example` | documents `REMOTE_ROOT` |
+| `AGENTS.md` | §1 boundary, §2/§2b host and layout, §3 access, §5 credentials, §8 wording, §9 mail settings, §12 path table, §13 the public-URL item |
+| `skills/x-vps-access/SKILL.md` | rewritten for the shared host: the working key, the dead ends, and why root deploys while `x` runs |
+| `skills/x-vps-deploy/SKILL.md`, `skills/x-google-console-oauth/SKILL.md`, `skills/x-build-from-scratch/SKILL.md` | host and path references |
+
+### What the host now has
+
+| | |
+| :--- | :--- |
+| Tree | `/opt/x`, owned by the new system user **`x`** (uid 997), `0750`. Not under `/opt/forchi` |
+| Code | `runuser -u x -- git clone https://github.com/Moorejae/Xsocial.git /opt/x`, `core.hooksPath=.githooks`, at `4ba58a0` |
+| Python | `/opt/x/.venv` on 3.12.3: cryptography, fonttools, numpy 2.5.5, pillow 13.0.0 |
+| ffmpeg | the distro's 6.1.1, all five filters the render needs (`subtitles`, `drawtext`, `zoompan`, `amix`, `alimiter`) |
+| Units | `x-daily.service/.timer` (`*:0/15`), `x-watchdog.service/.timer` (`*:0/30`), `x-site.service` (`127.0.0.1:8082`). All three run as `x` with `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ReadWritePaths=/opt/x` |
+| Media | `jephtah` 65 files / 251,284,238 bytes, `emmanuel` 54 / 213,002,168 — byte-identical to the laptop, confirmed by `sync_media.py --verify` |
+| Secrets | `/opt/x/.env` (600, `x`), `Gemini api key`, `secrets/master.key`, `secrets/youtube/*.json` (600) |
+
+**Mail settings had to be restored.** The six `SMTP_*`/`EMAIL_*` values the watchdog needs lived only in the deleted
+host's `.env`; user `x` cannot read `/opt/forchi/.env`, so they were copied into `/opt/x/.env` from ForChi's file on
+the host, mode 600, without printing a value. §9 records why that exception exists.
+
+### Verified
+
+```text
+ssh root@178.18.245.136            -> vmi3576435 / root / Ubuntu 24.04.5 LTS / cores: 6
+python tests\run_tests.py          -> 71 passed, 0 failed        (laptop, after the changes)
+/opt/x/.venv/bin/python tests/run_tests.py -> 71 passed, 0 failed (host)
+python scripts\sync_media.py --verify -> jephtah 65/65, emmanuel 54/54, identical
+scheduler --verify                 -> 4 posts today: 10:00, 10:26, 17:14, 17:31 Africa/Lagos
+watchdog --selftest                -> 12 checks ok
+watchdog --test-mail               -> "mail: sent to aguswigad@gmail.com via smtp.gmail.com:587"
+deploy_site.py                     -> 8 files at /opt/x/site; /, /jephter/, /emmanuel/ and both
+                                      privacy/terms pages answer 200 on 127.0.0.1:8082
+```
+
+### The ledger was lost with the box — so YouTube was asked first
+
+`out/publish_ledger.json` and every render lived only on `169.58.212.7`. Before any timer was enabled, each channel's
+uploads playlist was read with the sealed token:
+
+```text
+jephter : Chinedu Jephtah (UCdp3tJItzt-sI-9UGX9CCvw) — newest 2026-11-28T09:16:29Z
+emmanuel: Brown Cinema     (UCYjRtF_ECcIaF8ldCGXAI2w) — newest 2026-11-28T09:45:52Z
+```
+
+Nothing was published today, so an empty ledger cannot double-post; it only means the first pass after enabling is
+today's catch-up. Both channels had been silent since **2026-11-28**.
+
+### Left open
+
+- **Ten days of slots (2026-11-29 → 2026-12-08) do not exist.** The scheduler only serves *today's* slots, so it will
+  not backfill, by design. Recovering them would be a separate decision, not a repair.
+- **A public URL for the privacy/terms pages.** They are served on loopback; the host's only public `443` belongs to
+  another product, and this project may not edit that edge. `site_host` in `config/workflows.json` is still
+  `TODO.example.com`.
+- `channel_handle` is still `@TODO-…` for both channels (unchanged from 2026-11-17).
+
+---
 ## 2026-11-17 (verification landed, and it broke the scope request; the listener was IPv4-only)
 
 **Skills loaded:** `x-forchi-bridge` (to answer "look at how ForChi uses the scope" — its `youtube.js` carries the

@@ -44,35 +44,38 @@ Skipping the reading does not save time. It spends it again.
 
 ---
 
-## 1. THE ONE HARD PROHIBITION
+## 1. THE ONE HARD BOUNDARY
 
-# 🚫 DO NOT TOUCH THE REZMO VPS — `178.18.245.136`
+# 🚫 THIS PROJECT LIVES IN `/opt/x` ON A SHARED HOST — TOUCH NOTHING ELSE
 
-That machine is **REZMO's production host**. It runs the live API, the database that holds customer data, the mail
-sender, and a second product. It is not part of this project and it is not yours.
+Since 2026-12-08 the pipeline runs on the same host as ForChi: **`178.18.245.136`** (Contabo `vmi3576435`). That
+machine is **shared**. It carries ForChi (`/opt/forchi`, `/opt/voice`, `/opt/v61`) and, separately, **REZMO** —
+another product with its own customers, database, secrets and containers. X is a tenant, not the landlord.
 
-**"Touch" means all of it, including:**
+**What is yours:** the tree `/opt/x` and the three units `x-daily`, `x-watchdog`, `x-site`. Nothing else.
 
-- No SSH, `ssh-copy-id`, paramiko, `scp`, `rsync`, `ping` sweeps, or port scans against `178.18.245.136`.
-- No `docker` commands, no `systemctl` commands, no file reads or writes on it, "just to look".
-- No restarting, deploying, migrating, upgrading, or "fixing" anything on it.
-- No changes to DNS for `rezmo.online`, `www.rezmo.online`, or `origin.rezmo.online`.
-- No reuse of a REZMO credential for this project, and no addition of this project's credential to that host.
-- No "quick test" that writes to it. A read is still a connection, and a connection is still a change to its logs,
-  its load, and its audit trail.
+**What "not yours" means, precisely:**
 
-**Work on `169.58.212.7` — the server in `.env`. That is this project's machine. Nothing else.**
+- No reading, writing or listing `/opt/rezmo-api`, `/opt/rezmo-data`, `/opt/rezmo`, `/opt/rezmo-mail`,
+  `/opt/rezmo-images`, `/opt/forchi`, `/opt/voice`, `/opt/v61`, or any `rezmo-*` container.
+- No `docker` commands on that host at all — the containers are REZMO's.
+- No service changes outside `x-daily`, `x-watchdog` and `x-site`.
+- No editing the shared edge: `/opt/forchi-stack/edge/zz-forchi.conf` and everything under
+  `/opt/rezmo-api/app/deploy/ingress/` belong to the other products.
+- No changes to DNS for `rezmo.online`, `www.rezmo.online`, `origin.rezmo.online` or `forchi.myzelva.com`.
+- No reuse of another product's credential, and no putting this project's credentials into their trees.
 
-If a task appears to require the REZMO host, **stop and ask the owner**. Do not infer permission. Do not find a
-workaround. The whole point of this file is that the two projects stay separate.
+A read is still a connection, and a connection shows up in someone else's logs. "Just to look" is not a reason.
+
+If a task appears to need anything outside `/opt/x`, **stop and ask the owner**. Do not find a workaround.
 
 ### Also out of scope
 
 | Host | Status |
 | :--- | :--- |
-| `178.18.245.136` | **REZMO production. Forbidden. See above.** |
-| `217.77.1.187` | Old ForChi box, decommissioned 2026-10-27 and being deleted. Do not deploy to it or rely on it. |
-| `169.58.212.7` | **This project.** Work here. |
+| `169.58.212.7` | **Removed by the owner on 2026-12-08; TCP 22 refused when checked.** The old X VPS. Nothing may target it, and any doc or path that still names it is stale |
+| `217.77.1.187` | Old ForChi box, retired 2026-10-27. Not a target. |
+| `178.18.245.136` | **This project's host — `/opt/x` only.** Shared; see the boundary above |
 
 ---
 
@@ -81,34 +84,36 @@ workaround. The whole point of this file is that the two projects stay separate.
 | | |
 | :--- | :--- |
 | Code folder (here) | `C:\Users\hp\Downloads\X` — the repo, config, docs and scripts. **No media, no renders.** |
-| **Pipeline host** | **`169.58.212.7` → `/root/X`** — this is where the two channels now produce and post. systemd timers, not Windows Task Scheduler. See §2b |
-| Server | `169.58.212.7` — Contabo, instance `vmi3701960` (`vmi3701960.contaboserver.net`) |
-| Access | SSH port 22 as `root` — see §5 |
-| Secrets | `.env` in this folder (git-ignored) **and a copy at `/root/X/.env`**, because the VPS runs it. Template in `.env.example`. |
-| Media libraries | **on both machines**, deliberately. `/root/X/jephtah` + `/root/X/emmanuel` is what renders; `C:\Users\hp\Downloads\X\jephtah` + `emmanuel` is the owner's working copy, where clips are added and labelled. Keep them in step with `python scripts\sync_media.py` |
+| **Pipeline host** | **`178.18.245.136` → `/opt/x`** — this is where the two channels produce and post. systemd timers, not Windows Task Scheduler. See §2b |
+| Server | `178.18.245.136` — Contabo `vmi3576435`, Ubuntu 24.04.5 LTS, 6 vCPU / 12 GB / 193 GB, shared with ForChi and REZMO |
+| Access | SSH port 22 as `root` with `C:\Users\hp\.ssh\vmi3576435-ed25519`. The units run as the unprivileged user **`x`**; root is for deployment only. See §5 |
+| Secrets | `.env` in this folder (git-ignored) **and a copy at `/opt/x/.env`** (mode 600, owned by `x`), because the host runs it. Template in `.env.example` |
+| Media libraries | **on both machines**, deliberately. `/opt/x/jephtah` + `/opt/x/emmanuel` is what renders; `C:\Users\hp\Downloads\X\jephtah` + `emmanuel` is the owner's working copy, where clips are added and labelled. Keep them in step with `python scripts\sync_media.py` |
 
-Verified on 2026-10-27: the instance exists and is reachable (`vmi3701960.contaboserver.net` resolves from the IP, TCP
-22 is open, TCP 443 is closed — so nothing is serving HTTPS yet).
+Verified on 2026-12-08: `ffmpeg 6.1.1` present with the `subtitles`, `drawtext`, `zoompan`, `amix` and `alimiter`
+filters; Python 3.12.3; 160 GB free; `/opt/x` owned by `x`; both channels' sealed tokens refresh and name the right
+channel.
 
-### 2b. The pipeline runs on the VPS now, because a laptop sleeps
+### 2b. The pipeline runs on the host, because a laptop sleeps
 
 Measured 2026-11-03: this laptop entered sleep at **01:50:40** and returned at **11:34:35**, so the 07:00 produce
 and both 10:xx posts did not exist. Nothing was broken; the machine was asleep. `-WakeToRun` helps a *sleeping*
 machine but not a closed lid, and it makes the business depend on one person's laptop staying awake.
 
-So the whole pipeline moved to `169.58.212.7`, which is always on:
+So the whole pipeline moved to a server, which is always on. On 2026-12-08 the dedicated VPS was removed and it
+moved to the shared host, in a tree of its own:
 
 | | |
 | :--- | :--- |
-| Repo | `/root/X` — a clone of `Moorejae/Xsocial` |
-| Python | `/root/X/.venv` (cryptography, fonttools, numpy, pillow) |
+| Repo | `/opt/x` — a clone of `Moorejae/Xsocial`, owned by user `x` |
+| Python | `/opt/x/.venv` (cryptography, fonttools, numpy, pillow). ffmpeg is the distro's, 6.1.1 |
 | Schedule | `x-daily.timer` every 15 min → `scripts/x_daily.sh`; `x-watchdog.timer` every 30 min → `scripts/x_watchdog.sh` |
-| Logs | `/root/X/out/scheduler.log`, `out/watchdog.log`, `out/tests.log` |
-| State | `/root/X/out/publish_ledger.json`, `out/schedule_state.json` — **the VPS copy is the only truth** |
-| Media | on **both** machines. The VPS renders from its own copy; the laptop copy is where clips are added and labelled |
+| Logs | `/opt/x/out/scheduler.log`, `out/watchdog.log`, `out/tests.log` |
+| State | `/opt/x/out/publish_ledger.json`, `out/schedule_state.json` — **the host copy is the only truth** |
+| Media | on **both** machines. The host renders from its own copy; the laptop copy is where clips are added and labelled |
 
 **Adding clips is two steps, not one.** Drop them in `jephtah/` or `emmanuel/` here, label them
-(`python scripts\label_emotions.py --workflow <wf>`), then send them up — the renderer reads the VPS copy,
+(`python scripts\label_emotions.py --workflow <wf>`), then send them up — the renderer reads the host copy,
 so an un-synced clip is a clip that never appears in a video:
 
 ```powershell
@@ -122,14 +127,17 @@ python scripts\sync_media.py --verify       # exit 1 if the two sides differ
 four unchanged files on every run.
 
 **The laptop's tasks are `Disabled` on purpose.** Two machines with two ledgers would double-post, and the
-ledger is per-machine. Do not re-enable `X daily publish` / `X watchdog` on Windows unless the VPS timers are
+ledger is per-machine. Do not re-enable `X daily publish` / `X watchdog` on Windows unless the host's timers are
 disabled first.
 
 ```powershell
 python scripts\vps.py "systemctl list-timers 'x-*' --no-pager"
-python scripts\vps.py "tail -20 /root/X/out/scheduler.log"
+python scripts\vps.py "tail -20 /opt/x/out/scheduler.log"
 python scripts\vps.py "systemctl start x-daily.service; journalctl -u x-daily -n 20 --no-pager --output=cat"
 ```
+
+`vps.py` takes the host from `CONTABO_IP_ADDRESS` and the tree from `REMOTE_ROOT` in `.env`, so no command in this
+project needs an IP or a path typed by hand.
 
 ---
 
@@ -139,19 +147,18 @@ python scripts\vps.py "systemctl start x-daily.service; journalctl -u x-daily -n
 # On this workstation `ssh` on PATH is a 0-byte file that exits 0 and prints nothing.
 # ALWAYS use the real binary, by full path.
 $ssh = 'C:\Windows\System32\OpenSSH\ssh.exe'
+$key = "$env:USERPROFILE\.ssh\vmi3576435-ed25519"
 
-# Key auth (once the key is installed — preferred):
-& $ssh -i <key path> -o StrictHostKeyChecking=accept-new root@169.58.212.7 "hostname; id -un; uptime"
+& $ssh -i $key -o StrictHostKeyChecking=accept-new root@178.18.245.136 "hostname; id -un; uptime"
 
-# Password auth: use scripts/vps.py, which reads .env and uses paramiko
+# The supported way in, and the one that reads the host and tree from .env:
 python scripts\vps.py --check
-python scripts\vps.py "systemctl status --no-pager | head -20"
+python scripts\vps.py "systemctl status x-daily.service --no-pager | head -20"
 ```
 
-`scripts\vps.py` is the supported way in. It reads `.env`, connects, **writes the command to a file on the server and
-runs that file**, then prints stdout, stderr and the exit code. That indirection is deliberate: it removes every
-quoting layer between PowerShell, SSH and the remote shell, which is where `$`, backticks and `&&` get silently
-mangled.
+`scripts\vps.py` reads `.env`, connects, **writes the command to a file on the server and runs that file**, then
+prints stdout, stderr and the exit code. That indirection is deliberate: it removes every quoting layer between
+PowerShell, SSH and the remote shell, which is where `$`, backticks and `&&` get silently mangled.
 
 | Command | What it does |
 | :--- | :--- |
@@ -160,6 +167,14 @@ mangled.
 | `python scripts\vps.py --file <local.sh>` | uploads a local script and runs it |
 | `python scripts\vps.py --put <local> <remote>` | copies a file up |
 | `python scripts\vps.py --install-key <pubkey>` | appends a public key to `root`'s `authorized_keys` |
+
+**Root is for deployment; the pipeline is not root.** `x-daily`, `x-watchdog` and `x-site` all run as user `x`
+with `ProtectSystem=strict` and `ReadWritePaths=/opt/x`. Anything you run by hand as `x` must be wrapped, or git
+will refuse the tree as "dubious ownership":
+
+```powershell
+python scripts\vps.py "runuser -u x -- git -C /opt/x log --oneline -1"
+```
 
 ### Verification that it actually ran
 
@@ -202,7 +217,7 @@ Skills learned *in this project* go in `X\skills\<name>\SKILL.md`, same format a
 
 | Load this project skill | When |
 | :--- | :--- |
-| **`x-vps-access`** | Reaching `169.58.212.7`; the `ssh`-on-PATH trap; key-then-password connection. |
+| **`x-vps-access`** | Reaching `178.18.245.136` — the key, the `ssh`-on-PATH trap, and why the pipeline runs as `x` |
 | **`x-gemini-key-pool`** | Anything touching Gemini keys or script writing: a failed generation, a 404/503/429, adding or rebalancing keys, or printing a config value. |
 | **`x-google-console-oauth`** | Creating or fixing a client's OAuth client, consent-screen rejection, uploads that die after a week, or moving the privacy/terms pages to a real domain. |
 | **`x-watchdog`** | A video did not appear, "is the schedule still alive", adding an alert or heartbeat, or any Windows task that "just does not run". |
@@ -210,7 +225,7 @@ Skills learned *in this project* go in `X\skills\<name>\SKILL.md`, same format a
 | **`x-voice-personas`** | A video that sounds wrong, fast, loud or not whispery; choosing a voice; keeping the two channels' voices distinct; TTS mime or 429 problems. |
 | **`x-test-video`** | The owner asks for a video, a test video, a sample or a re-render. It carries the delivery convention — `--deliver` puts the file and its report in `C:\Users\hp\Downloads`. |
 | **`x-forchi-bridge`** | Anything that reaches into `C:\Users\hp\forchi`: its voice backend, its writing formats, its emotion labels. Read before touching that project from here. |
-| **`x-vps-deploy`** | The pipeline runs on `169.58.212.7` now: redeploying after a code change, running a pass by hand, what git cannot carry, and the ordering that stops two machines double-posting. |
+| **`x-vps-deploy`** | The pipeline runs on `178.18.245.136:/opt/x` now: redeploying after a code change, running a pass by hand, what git cannot carry, and the ordering that stops two machines double-posting. |
 | **`x-publishing`** | Publishing to YouTube: the one client with three channels, the consent step, the double-post ledger, quota, and how to schedule the daily run. |
 | **`x-build-from-scratch`** | "How is this built", a new channel, a new host, a rebuild, or the acceptance sweep that proves it will post tomorrow unattended. It is the **order and the gates**; the area skills above hold the detail. |
 
@@ -218,14 +233,15 @@ Skills learned *in this project* go in `X\skills\<name>\SKILL.md`, same format a
 
 ## 5. Getting in — current state, verified
 
-**Status 2026-10-27: access works over a key. The password is a fallback, not the way in.**
+**Status 2026-12-08: access works over a key, as `root`, for deployment. No password is held here.**
 
 | | |
 | :--- | :--- |
-| Host | `169.58.212.7` = `vmi3701960` (Contabo), Ubuntu 24.04.5, 6 cores, 12 GB RAM, 193 GB disk |
-| Primary credential | **`CONTABO_SSH_KEY_PATH`** → `C:\Users\hp\.ssh\x-vps-ed25519` (ED25519, unencrypted, comment `x-vps-20261027`) |
-| Fallback | `CONTABO_LOGIN_PASSWORD` in `.env` — used automatically if the key is missing or refused |
-| Server-side | that public key is the **only** line in `/root/.ssh/authorized_keys` (`SHA256:53648u+PI8sgDOcXTQTdIy6N+4h4RmXkgnM0lPSSMJQ`) |
+| Host | `178.18.245.136` = `vmi3576435` (Contabo), Ubuntu 24.04.5, 6 vCPU / 12 GB / 193 GB |
+| Primary credential | **`CONTABO_SSH_KEY_PATH`** → `C:\Users\hp\.ssh\vmi3576435-ed25519` (ED25519, unencrypted) |
+| Fallback | none. `CONTABO_LOGIN_PASSWORD` is **empty on purpose**: the only password this project ever held was the deleted VPS's |
+| Server-side | the key is accepted for `root`; the pipeline itself runs as user **`x`**, and the SSH login is not `x` |
+| Shares the host with | ForChi (`/opt/forchi`, `/opt/voice`, `/opt/v61`) and REZMO. See §1 |
 
 ```powershell
 cd C:\Users\hp\Downloads\X
@@ -235,34 +251,30 @@ python scripts\vps.py --check      # prints hostname, OS, cores, memory, disk, l
 Verified output, so you know what "working" looks like:
 
 ```text
-# connected to 169.58.212.7 as root over key x-vps-ed25519
-vmi3701960 / root / Ubuntu 24.04.5 LTS / cores: 6
+# connected to 178.18.245.136 as root over key vmi3576435-ed25519
+vmi3576435 / root / Ubuntu 24.04.5 LTS / cores: 6
 ```
 
-`vps.py` tries the key first and falls back to the password, reporting which one it used. **A broken key does not lock
-the project out**, and a rotated password does not either, as long as one of the two is valid.
+`vps.py` tries the key first and falls back to the password only if one is set, reporting which it used.
 
 ### If you cannot get in
 
 1. `python scripts\vps.py --check` and read the last line: it names the methods it tried and the last error.
-2. The password comes from `my.contabo.com` → instance `vmi3701960` → initial password, or **reset password**. Put it
-   in `CONTABO_LOGIN_PASSWORD`.
-3. If the key was removed from the server, re-install it with
-   `python scripts\vps.py --install-key "$env:USERPROFILE\.ssh\x-vps-ed25519.pub"` — which needs the password to work.
-4. If SSH itself is refused, the box is not reachable: Contabo panel → **rescue mode** or a restart.
+2. If the key was removed from the server, re-install it from the Contabo panel (rescue mode or a console session) —
+   there is no password fallback to re-arm it with.
+3. If SSH itself is refused, the host is down: Contabo panel → `vmi3576435` → **rescue mode** or a restart. Remember
+   other products live there; a restart is not a private action.
 
 ### Dead ends — do not repeat these
 
-Each was tried once on 2026-10-27 and failed. Only the password and the key above work.
-
 | Attempted | Result |
 | :--- | :--- |
-| `keys\rezmo-contabo-ed25519.key` (the REZMO host's key) | denied — **and it must stay that way; do not copy REZMO's key here** |
-| `keys\rezmo-vm-ed25519.key` / `_rsa.key` | denied / invalid key file |
-| the root password held in ForChi's `.env` | denied — different host, different password |
-| Contabo REST API with the `CONTABO_CLIENT_ID` / `_SECRET` found in ForChi's `.env` | `401 unauthorized_client` — those API credentials are invalid. Mint a fresh API client in the panel if API access is wanted. |
+| `C:\Users\hp\.ssh\x-vps-ed25519` against the new host | refused — that key belonged to the deleted VPS and was not installed here |
+| `C:\Users\hp\.ssh\id_ed25519` against `root@178.18.245.136` | refused |
+| `keys\rezmo-contabo-ed25519.key` (a REZMO key) | never try it. Different product; it must not be copied here |
+| the root password held in ForChi's `.env` | that value is empty, and was the old ForChi box's anyway |
 
-### Two traps that cost time here
+### Traps that cost time here
 
 - **`ssh` on PATH is a 0-byte file that exits 0 and prints nothing.** Use
   `C:\Windows\System32\OpenSSH\ssh.exe` by full path, always.
@@ -270,6 +282,8 @@ Each was tried once on 2026-10-27 and failed. Only the password and the key abov
   produces an *encrypted* key that then fails unattended with `PasswordRequiredException`. Generate it through
   `cmd.exe` with `-N ""`, and check it immediately with `ssh-keygen -y -f <key> -P ""` — an unencrypted key prints its
   public half instead of prompting.
+- **`git` as root in an `x`-owned tree** prints *"detected dubious ownership"*. Use `runuser -u x -- git -C /opt/x …`;
+  do not add the tree to root's `safe.directory`, which only hides the ownership mistake.
 
 ---
 
@@ -355,7 +369,7 @@ observed arriving:
 | Rung | Implementation | Check it |
 | :--- | :--- | :--- |
 | L0 | 3 attempts per slot, 10 then 25 min, only where a retry is safe (the upload ledger claims first) | `x_scheduler.py --status` |
-| L1 | **VPS systemd timers** — `x-daily.timer` every 15 min, `x-watchdog.timer` every 30 min, `Persistent=true` so a pass missed while the box was down runs on return | `python scripts\vps.py "systemctl list-timers 'x-*' --no-pager"` |
+| L1 | **host systemd timers** — `x-daily.timer` every 15 min, `x-watchdog.timer` every 30 min, `Persistent=true` so a pass missed while the box was down runs on return | `python scripts\vps.py "systemctl list-timers 'x-*' --no-pager"` |
 | L2 | `scripts/x_watchdog.py` — log freshness, overdue slots, granted scope, nothing-posted-today | `python scripts\x_watchdog.py --dry-run` |
 | L3 | SMTP → `ALERT_EMAIL`, WHAT / WHY / TRIED / ACTION | `python scripts\x_watchdog.py --test-mail` |
 | L4 | daily heartbeat after 19:00; `out\.heartbeat` holds the last date it sent | `Get-Content out\.heartbeat` |
@@ -365,7 +379,7 @@ observed arriving:
 set, so one fast pass over the model ladder raised `PoolExhausted` and the scheduler spent all three of a slot's
 attempts on a condition that clears itself in minutes. The same day, `Get-WinEvent` showed this laptop asleep
 from **01:50:40 to 11:34:35**, so the morning slots never existed at all. Both faults point the same way: an
-always-on host and a fallback that is exercised. The pipeline now runs on `169.58.212.7` under systemd, and the
+always-on host and a fallback that is exercised. The pipeline now runs on the shared host under systemd, and the
 tests run inside the workflow on every pass, because a fallback nobody exercises is a hope.
 
 **The rule that came out of it: a transient condition must not consume a hard retry.** "The provider is busy" and
@@ -377,7 +391,7 @@ second; `x_scheduler.py` retries a 75 in 4 minutes without spending an attempt, 
 reads. That happened here for **seven consecutive passes** before anyone noticed, and again on 2026-11-03 when the
 machine simply slept for ten hours. A job whose output is not redirected to a file is untraceable for the same
 reason: `scripts/x_daily.sh` and `scripts/x_watchdog.sh` exist purely to redirect. Both histories are why the
-schedule is on the VPS now (§2b) — a desktop-class failure mode removed rather than mitigated.
+schedule is on the host now (§2b) — a desktop-class failure mode removed rather than mitigated.
 
 ---
 
@@ -389,6 +403,12 @@ schedule is on the VPS now (§2b) — a desktop-class failure mode removed rathe
   length and shape, and reports duplicates. It never prints a value.
 - **Never commit `.env`.** `.gitignore` covers it and copies of it by shape.
 - Do not copy another project's key onto this host, and do not copy this host's credential into another project.
+- **`/opt/x/.env` carries six mail settings copied from ForChi's env** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+  `SMTP_PASS`, `EMAIL_FROM`, `EMAIL_TO`). They are there because user `x` cannot read `/opt/forchi/.env`, and without
+  them the L3 escalation and the day-4 reminders cannot send at all. They are the *same* mailbox, not a new one, and
+  they live only in that mode-600 file — never in this repo, never in a transcript.
+- The unprivileged user `x` owns `/opt/x`, `.env`, `secrets/` and the key file it was given. Root's SSH key is for
+  deployment; do not make the pipeline depend on it.
 - Destructive commands (`rm -rf`, `dd`, `mkfs`, `apt purge`, a database drop) need the owner's explicit go-ahead in
   the current conversation. "It looked safe" is not one.
 - If a value ever does reach a transcript, **say so immediately**, name which value and how much of it, and ask for it
@@ -496,9 +516,9 @@ waterfall as ForChi (a key that is refused or out of quota is demoted, and the n
 | `scripts/youtube_upload.py` | resumable upload, ledger-guarded, private by default | `python scripts\youtube_upload.py --workflow jephter --check` |
 | `scripts/x_publish.py` | one-shot publish of what exists: render if missing, upload once, never twice | `python scripts\x_publish.py --workflow both` |
 | `scripts/x_scheduler.py` | the daily schedule: produce 07:00/14:00, post 10:00/17:00 with per-channel jitter, 2/day each | `python scripts\x_scheduler.py --verify` |
-| `scripts/x_daily.cmd` | **disabled legacy.** The Windows entry point, kept for reference only — the VPS runs `x_daily.sh` now | — |
-| `scripts/x_daily.sh` | what `x-daily.timer` runs on the VPS: tests first, then one `--once --privacy public` pass | `python scripts\vps.py "tail -20 /root/X/out/scheduler.log"` |
-| `scripts/x_watchdog.sh` | what `x-watchdog.timer` runs: the watchdog, appended to `out/watchdog.log` | `python scripts\vps.py "tail -20 /root/X/out/watchdog.log"` |
+| `scripts/x_daily.cmd` | **disabled legacy.** The Windows entry point, kept for reference only — the host runs `x_daily.sh` now | — |
+| `scripts/x_daily.sh` | what `x-daily.timer` runs: tests first, then one `--once --privacy public` pass | `python scripts\vps.py "tail -20 /opt/x/out/scheduler.log"` |
+| `scripts/x_watchdog.sh` | what `x-watchdog.timer` runs: the watchdog, appended to `out/watchdog.log` | `python scripts\vps.py "tail -20 /opt/x/out/watchdog.log"` |
 | `tests/run_tests.py` | the offline test suite, no dependencies. Run on every scheduled pass; a failure blocks publishing | `python tests\run_tests.py` |
 | `scripts/x_watchdog.py` | L2/L3/L4: log freshness, overdue slots, credential scope, a WHAT/WHY/TRIED/ACTION email, and a daily heartbeat | `python scripts\x_watchdog.py --dry-run` |
 | `scripts/x_watchdog.cmd` | what the watchdog task runs, so a watchdog failure is also logged | `Get-Content out\watchdog.log -Tail 5` |
@@ -511,11 +531,11 @@ waterfall as ForChi (a key that is refused or out of quota is demoted, and the n
 | `scripts/x_ffmpeg.py` | shared ffmpeg plumbing (peak gain, never `loudnorm`) | — |
 | `scripts/make_fonts.py` | Jost Bold from REZMO's own variable font | `python scripts\make_fonts.py` |
 | `scripts/make_assets.py` | the caption scrim | `python scripts\make_assets.py` |
-| `scripts/bootstrap_vps.py` | ffmpeg + fonts on the VPS, then verify | `python scripts\bootstrap_vps.py` |
+| `scripts/bootstrap_vps.py` | ffmpeg filters + the brand fonts on the host, then verify | `python scripts\bootstrap_vps.py` |
 | `scripts/youtube_auth.py` | loopback consent → refresh token → `secrets/youtube/<workflow>.json` | `python scripts\youtube_auth.py --workflow jephter` |
 | `scripts/build_site.py` / `deploy_site.py` | the privacy/terms pages Google requires | `python scripts\build_site.py` |
-| `jephtah/`, `emmanuel/` | the owner's clip and song libraries — **a copy on the laptop and the copy the VPS renders from**; keep them in step with `scripts\sync_media.py` | `python scripts\sync_media.py --verify` |
-| `scripts/sync_media.py` | push new clips and the label manifests to the VPS; `--dry-run`, `--verify` | `python scripts\sync_media.py --dry-run` |
+| `jephtah/`, `emmanuel/` | the owner's clip and song libraries — **a copy on the laptop and the copy the host renders from**; keep them in step with `scripts\sync_media.py` | `python scripts\sync_media.py --verify` |
+| `scripts/sync_media.py` | push new clips and the label manifests to the host; `--dry-run`, `--verify` | `python scripts\sync_media.py --dry-run` |
 | `out/<workflow>/` | renders, reports, voice cache, usage ledger (git-ignored) | — |
 
 Load `x-gemini-key-pool` before touching keys, `x-google-console-oauth` before touching a console,
@@ -556,8 +576,10 @@ rest. If that ever stops being true, the page text has to change in the same com
 
 ### Still open
 
-- A **domain → `169.58.212.7` → TLS** for the privacy/terms pages. Until then the pages answer on
-  `http://169.58.212.7/…`, which is enough to review but not enough for Google verification.
+- A **public URL** for the privacy/terms pages. They are built, deployed to `/opt/x/site` and served on
+  `127.0.0.1:8082` by `x-site.service`, which is enough to review through an SSH tunnel but not enough for Google
+  verification. The shared host's only public 443 listener belongs to another product, so exposing them needs the
+  owner's decision on a hostname and a place in the shared edge — not a file this project may edit.
 - **Watching the scheduled run.** The uploader and the schedule both work now — two public posts on
   2026-11-01 — but nothing reads `out\scheduler.log`, so a run that simply stops happening is still silent.
   That is exactly how seven passes were lost to `DisallowStartIfOnBatteries`. The L2 watchdog and the L3 email

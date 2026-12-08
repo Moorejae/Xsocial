@@ -251,6 +251,10 @@ Then on the host: the `.venv`, `scripts/x_daily.sh` and `scripts/x_watchdog.sh`,
 and **disable the old host's tasks**. Two ledgers will double-post, and only one machine may hold the claim.
 `x-vps-deploy` has the ordering rule and the traps (CRLF, `git pull` over uploaded files, what git cannot carry).
 
+On the shared host the tree is `/opt/x`, owned by user `x`, and the units run as that user. Do not put it under
+`/opt/forchi` or any other product's directory, and do not add it to the shared ingress — the one public `443`
+there belongs to another product.
+
 **Gate:**
 
 ```text

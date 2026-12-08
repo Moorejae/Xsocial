@@ -442,13 +442,27 @@ def build_message(problems: list[str], now: datetime) -> tuple[str, str]:
         "(3 attempts, 10 then 25 minutes).",
         "",
         "ACTION:",
-        "  1. Get-Content out\\scheduler.log -Tail 20",
-        "  2. python scripts\\x_scheduler.py --status",
-        "  3. python scripts\\x_scheduler.py --once --no-produce     # catch up by hand",
-        "  4. If the log has no recent pass, check the task: "
-        "Get-ScheduledTaskInfo 'X daily publish' (a laptop on battery used to skip it silently).",
-        "  5. If a credential is the cause: python scripts\\youtube_auth.py --serve",
     ]
+    if os.name == "nt":
+        lines += [
+            "  1. Get-Content out\\scheduler.log -Tail 20",
+            "  2. python scripts\\x_scheduler.py --status",
+            "  3. python scripts\\x_scheduler.py --once --no-produce     # catch up by hand",
+            "  4. If the log has no recent pass, check the task: "
+            "Get-ScheduledTaskInfo 'X daily publish' (a laptop on battery used to skip it silently).",
+            "  5. If a credential is the cause: python scripts\\youtube_auth.py --serve",
+        ]
+    else:
+        # The host runs the pipeline under systemd; the PowerShell route would be a dead end there.
+        root = ROOT.as_posix()
+        lines += [
+            f"  1. tail -20 {root}/out/scheduler.log",
+            f"  2. {root}/.venv/bin/python {root}/scripts/x_scheduler.py --status",
+            f"  3. {root}/.venv/bin/python {root}/scripts/x_scheduler.py --once --no-produce     # catch up by hand",
+            "  4. If the log has no recent pass: systemctl list-timers 'x-*'; "
+            "journalctl -u x-daily -n 50 --no-pager",
+            f"  5. If a credential is the cause: {root}/.venv/bin/python {root}/scripts/youtube_auth.py --serve",
+        ]
     return subject, "\n".join(lines) + "\n"
 
 
@@ -849,9 +863,9 @@ def main() -> int:
                        "with invalid_grant and nothing else reports it.\n\n"
                        "TRIED: one SMTP attempt via the configured host.\n\n"
                        "ACTION:\n"
-                       "  1. python scripts\\x_watchdog.py --test-reminder --test-reminder-workflow jephter\n"
+                       "  1. python scripts/x_watchdog.py --test-reminder --test-reminder-workflow jephter\n"
                        "  2. Check SMTP_HOST / SMTP_USER / SMTP_PASS and reminder_email in config.\n"
-                       "  3. Re-run: python scripts\\x_watchdog.py --remind-days 4,5\n")
+                       "  3. Re-run: python scripts/x_watchdog.py --remind-days 4,5\n")
             sent = send(f"[X] re-authorisation mail FAILED — {now:%Y-%m-%d %H:%M}", alert, settings, to)
             print(f"  alert: {sent}")
     return rc
