@@ -63,16 +63,58 @@ the host, mode 600, without printing a value. §9 records why that exception exi
 ### Verified
 
 ```text
-ssh root@178.18.245.136            -> vmi3576435 / root / Ubuntu 24.04.5 LTS / cores: 6
-python tests\run_tests.py          -> 71 passed, 0 failed        (laptop, after the changes)
-/opt/x/.venv/bin/python tests/run_tests.py -> 71 passed, 0 failed (host)
-python scripts\sync_media.py --verify -> jephtah 65/65, emmanuel 54/54, identical
-scheduler --verify                 -> 4 posts today: 10:00, 10:26, 17:14, 17:31 Africa/Lagos
-watchdog --selftest                -> 12 checks ok
-watchdog --test-mail               -> "mail: sent to aguswigad@gmail.com via smtp.gmail.com:587"
-deploy_site.py                     -> 8 files at /opt/x/site; /, /jephter/, /emmanuel/ and both
-                                      privacy/terms pages answer 200 on 127.0.0.1:8082
+ssh root@178.18.245.136                    -> vmi3576435 / root / Ubuntu 24.04.5 LTS / cores: 6
+python tests\run_tests.py                  -> 76 passed, 0 failed        (laptop)
+/opt/x/.venv/bin/python tests/run_tests.py -> 76 passed, 0 failed        (host)
+python scripts\sync_media.py --verify      -> jephtah 65/65, emmanuel 54/54, identical
+scheduler --verify                         -> 4 posts today: 10:00, 10:26, 17:14, 17:31 Africa/Lagos
+watchdog --selftest                        -> 12 checks ok
+watchdog --test-mail                       -> "mail: sent to aguswigad@gmail.com via smtp.gmail.com:587"
+watchdog --dry-run                         -> healthy
+deploy_site.py                             -> 8 files at /opt/x/site; /, /jephter/, /emmanuel/ and both
+                                              privacy/terms pages answer 200 on 127.0.0.1:8082
+systemctl is-enabled x-daily.timer x-watchdog.timer -> enabled enabled
 ```
+
+### First pass, end to end
+
+```text
+14:18  x-daily.service started by hand (the timer's first fire was 14:30)
+14:32  jephter render 1   37.07s
+14:38  jephter render 2   44.57s
+14:39  emmanuel render 1  26.83s
+14:45  next pass: jephter 10:00 published, emmanuel 10:26 published
+14:50  emmanuel render 2  37.30s (after the repair-guard fix below)
+15:00  x-daily.timer and x-watchdog.timer next elapse; both left enabled
+```
+
+| channel | video | oEmbed `author_name` | length |
+| :--- | :--- | :--- | :--- |
+| jephter | `LzoZt4NDpRw` — "I convinced myself that I was better off on my own" | **Chinedu Jephtah** | 37.07 s |
+| emmanuel | `XBz1pIsRMuY` — "Choose them when they are hard to like" | **Brown Cinema** | 26.83 s |
+
+`oEmbed` `author_name` is the only proof of *which* channel owns a video, and it is what the project
+uses instead of trusting the token that performed the upload.
+
+### Two bugs the move exposed, and fixed
+
+Both were invisible on the old host and fatal on this one. Neither is a host difference — they are
+code paths the old box happened never to reach.
+
+1. **`youtube_upload.credentials()` demanded an OAuth client that the token already carried.** It called
+   `shared_client()` first, which reads `.env` then ForChi's env, and raised *"no OAuth client found"*
+   before it ever looked at `secrets/youtube/<wf>.json`. The first pass therefore gated both channels:
+   `gated: no OAuth client found`, while the sealed token was complete and the upload would have
+   worked. The token now supplies its own client; the env lookup is only the fallback for tokens that
+   lack one. `tests/test_oauth_client_gate.py` pins both halves.
+2. **`x_script.repair_ending()` referenced an undefined `DANGLING`.** emmanuel's render died with
+   `NameError: name 'DANGLING' is not defined` on the one script that needed the repair path. The
+   module defines `STRICT_DANGLING`, `LOOSE_DANGLING` and a `truncated()` predicate that combines them,
+   which is what `complete_ending()` already used; the recoverable test now calls `truncated(last)`.
+   `tests/test_ending_guard.py` covers close, drop-dangling and drop-short.
+
+`TimeoutStartSec` on `x-daily.service` is **7200**, not 3600: four renders plus two uploads took ~35
+minutes here, and a slow provider day would have hit an hour.
 
 ### The ledger was lost with the box — so YouTube was asked first
 
@@ -91,6 +133,9 @@ today's catch-up. Both channels had been silent since **2026-11-28**.
 
 - **Ten days of slots (2026-11-29 → 2026-12-08) do not exist.** The scheduler only serves *today's* slots, so it will
   not backfill, by design. Recovering them would be a separate decision, not a repair.
+- **The unattended proof is tomorrow, not today.** Today's posts happened in a pass that was started by hand and then
+  by the timer. The claim this move has to earn is the 07:00 produce and the 10:xx post happening with nobody
+  watching: `tail -20 /opt/x/out/scheduler.log` after 10:40 WAT on 2026-12-09.
 - **A public URL for the privacy/terms pages.** They are served on loopback; the host's only public `443` belongs to
   another product, and this project may not edit that edge. `site_host` in `config/workflows.json` is still
   `TODO.example.com`.
