@@ -226,6 +226,7 @@ Skills learned *in this project* go in `X\skills\<name>\SKILL.md`, same format a
 | **`x-test-video`** | The owner asks for a video, a test video, a sample or a re-render. It carries the delivery convention — `--deliver` puts the file and its report in `C:\Users\hp\Downloads`. |
 | **`x-forchi-bridge`** | Anything that reaches into `C:\Users\hp\forchi`: its voice backend, its writing formats, its emotion labels. Read before touching that project from here. |
 | **`x-vps-deploy`** | The pipeline runs on `178.18.245.136:/opt/x` now: redeploying after a code change, running a pass by hand, what git cannot carry, and the ordering that stops two machines double-posting. |
+| **`x-host-move`** | Moving the pipeline to another machine, or rebuilding a host that was deleted: the order that avoids a double post, the YouTube call that proves an empty ledger is safe, and the traps measured on 2026-12-08. |
 | **`x-publishing`** | Publishing to YouTube: the one client with three channels, the consent step, the double-post ledger, quota, and how to schedule the daily run. |
 | **`x-build-from-scratch`** | "How is this built", a new channel, a new host, a rebuild, or the acceptance sweep that proves it will post tomorrow unattended. It is the **order and the gates**; the area skills above hold the detail. |
 
