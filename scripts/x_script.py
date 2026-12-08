@@ -273,7 +273,7 @@ def repair_ending(lines: list[str]) -> tuple[list[str], list[str]]:
     while lines and not complete_ending(lines):
         last = lines[-1].strip()
         words = last.rstrip(".!?").split()
-        recoverable = (len(words) >= 5 and words and words[-1].lower() not in DANGLING)
+        recoverable = len(words) >= 5 and not truncated(last)
 
         if recoverable:
             # A genuine sentence that lost its punctuation: close it. Prefer that to deleting a beat.
