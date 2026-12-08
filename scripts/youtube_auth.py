@@ -127,9 +127,12 @@ def credentials(workflow: str, client_id: str = "", client_secret: str = "") -> 
         cid = cid or read_env("GOOGLE_CLIENT_ID")
         secret = secret or read_env("GOOGLE_CLIENT_SECRET")
     if not (cid and secret):
-        forchi = Path(r"C:\Users\hp\forchi\.env")
-        cid = cid or read_env_in(forchi, "YOUTUBE_CLIENT_ID")
-        secret = secret or read_env_in(forchi, "YOUTUBE_CLIENT_SECRET")
+        # Read in place, never copied: on Windows the sibling project sits under the user profile;
+        # on a host where both products share the machine it is a sibling of this checkout
+        # (`/opt/forchi/.env` beside `/opt/x`).
+        for forchi_env in (Path(r"C:\Users\hp\forchi\.env"), ROOT.parent / "forchi" / ".env"):
+            cid = cid or read_env_in(forchi_env, "YOUTUBE_CLIENT_ID")
+            secret = secret or read_env_in(forchi_env, "YOUTUBE_CLIENT_SECRET")
     if not cid or not secret:
         raise SystemExit(
             f"{workflow}: no OAuth client. Set {prefix}CLIENT_ID/_SECRET, or the shared "
@@ -730,10 +733,10 @@ def push(workflow: str) -> int:
         print(f"  no token at {local.relative_to(ROOT)} — authorise {workflow} first", file=sys.stderr)
         return 1
     vps = ROOT / "scripts" / "vps.py"
-    remote_root = "/root/X"
+    remote_root = (read_env("REMOTE_ROOT") or "/opt/x").rstrip("/")
     remote = f"{remote_root}/secrets/youtube/{workflow}.json"
 
-    print(f"  pushing {local.relative_to(ROOT)} -> 169.58.212.7:{remote}")
+    print(f"  pushing {local.relative_to(ROOT)} -> {read_env('CONTABO_IP_ADDRESS') or 'host'}:{remote}")
     rc = subprocess.call([sys.executable, str(vps), "--put", str(local), remote])
     if rc != 0:
         print(f"  copy failed (rc={rc}); nothing was changed on the host", file=sys.stderr)

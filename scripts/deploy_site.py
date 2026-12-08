@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Publish web/site/ to this project's VPS and prove it is being served.
+"""Publish web/site/ to this project's host and prove the files are there and served.
 
 The OAuth consent screen needs public URLs for the app homepage, the privacy policy and the terms
-of service. Until a domain points here, nginx answers on the plain IP address, which is enough to
-build and check the pages; Google's verification wants a real domain over HTTPS, so that step is
-recorded as still-open in the handoff log rather than pretended to be done.
+of service. On the shared host there is exactly one public 443 listener and it belongs to another
+product, so this script does **not** install nginx, edit `/etc/nginx` or bind a public port. It
+copies the pages to `<REMOTE_ROOT>/site` (outside the git worktree, so a later `git pull` never
+meets a root-owned file) and relies on `x-site.service`, which serves them on 127.0.0.1:8082.
+
+Public exposure is therefore a separate, still-open decision (a hostname and a place in the shared
+edge). Until it is made, the pages can be reviewed over the loopback port through an SSH tunnel:
 
     python scripts\\build_site.py && python scripts\\deploy_site.py
+    ssh -i <key> -N -L 8082:127.0.0.1:8082 root@<host>
 
-Only ever runs against CONTABO_IP_ADDRESS from .env (169.58.212.7). It imports vps.py, so the same
-key-then-password connection path and the same "write a file, run the file" quoting protection apply.
+Then open http://127.0.0.1:8082/jephter/privacy.html.
+
+It imports vps.py, so the same credential chain and the same "write a file, run the file" quoting
+protection apply.
 """
 
 from __future__ import annotations
@@ -31,47 +38,19 @@ import vps  # noqa: E402  (local module, path set above)
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "web" / "site"
-REMOTE_ROOT = "/srv/x-site"
-
-SETUP = f"""
-set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-
-if ! command -v nginx >/dev/null 2>&1; then
-  apt-get update -qq
-  apt-get install -y -qq nginx
-fi
-
-install -d -m 0755 {REMOTE_ROOT}
-cat > /etc/nginx/sites-available/x-site <<'CONF'
-server {{
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-    root {REMOTE_ROOT};
-    index index.html;
-    charset utf-8;
-    add_header X-Content-Type-Options nosniff;
-    add_header Referrer-Policy no-referrer;
-    location / {{ try_files $uri $uri/ =404; }}
-}}
-CONF
-ln -sf /etc/nginx/sites-available/x-site /etc/nginx/sites-enabled/x-site
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl enable --now nginx >/dev/null 2>&1 || true
-systemctl reload nginx
-echo "nginx: $(nginx -v 2>&1)"
-"""
+REMOTE_SITE = f"{vps.CFG['root']}/site"
+SITE_PORT = 8082
 
 VERIFY = f"""
 set -uo pipefail
 hostname; id -un; date -Is
-echo "files: $(find {REMOTE_ROOT} -type f | wc -l)"
+echo "root:  {REMOTE_SITE}"
+echo "files: $(find {REMOTE_SITE} -type f 2>/dev/null | wc -l)"
+echo "unit:  $(systemctl is-active x-site.service 2>/dev/null || echo unknown)"
 for u in / /jephter/ /jephter/privacy.html /jephter/terms.html /emmanuel/ /emmanuel/privacy.html /emmanuel/terms.html; do
-  printf '%s %s\\n' "$(curl -s -o /dev/null -w '%{{http_code}}' "http://127.0.0.1$u")" "$u"
+  printf '%s %s\\n' "$(curl -s -o /dev/null -w '%{{http_code}}' --max-time 4 "http://127.0.0.1:{SITE_PORT}$u")" "$u"
 done
-echo "youtube-disclosure hits in jephter/privacy.html: $(grep -c 'YouTube API Services' {REMOTE_ROOT}/jephter/privacy.html)"
+echo "youtube-disclosure hits in jephter/privacy.html: $(grep -c 'YouTube API Services' {REMOTE_SITE}/jephter/privacy.html 2>/dev/null || echo 0)"
 """
 
 
@@ -88,12 +67,13 @@ def upload_tree(client) -> int:
             except IOError:
                 sftp.mkdir(cur)
 
+    mkdirs(REMOTE_SITE)
     count = 0
     for local in sorted(SITE.rglob("*")):
         if local.is_dir():
             continue
         rel = local.relative_to(SITE).as_posix()
-        remote = f"{REMOTE_ROOT}/{rel}"
+        remote = f"{REMOTE_SITE}/{rel}"
         mkdirs(remote.rsplit("/", 1)[0])
         sftp.put(str(local), remote)
         sftp.chmod(remote, 0o644)
@@ -110,16 +90,8 @@ def main() -> int:
 
     client = vps.connect()
     try:
-        rc, out, err = vps.run_script(client, SETUP)
-        print(out.strip())
-        if err.strip():
-            print(err.strip(), file=sys.stderr)
-        if rc != 0:
-            print(f"setup failed (rc={rc})", file=sys.stderr)
-            return rc
-
         uploaded = upload_tree(client)
-        print(f"uploaded {uploaded} files to {REMOTE_ROOT}")
+        print(f"uploaded {uploaded} files to {REMOTE_SITE}")
 
         rc, out, err = vps.run_script(client, VERIFY)
         print(out.strip())

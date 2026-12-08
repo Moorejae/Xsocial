@@ -1,11 +1,12 @@
-"""Push the clip and song libraries to the VPS, and its labels, without re-sending everything.
+"""Push the clip and song libraries to the host that renders, and its labels, without re-sending everything.
 
 Why this exists
 ---------------
 The media lives in two places on purpose: **here**, where clips are added and `label_emotions.py` is run,
-and **on `169.58.212.7`**, which is what actually renders. Two copies drift the moment someone drops a new
-clip in `jephtah/` and forgets to send it — and the symptom is a video that keeps using the same old
-footage, which is easy to misread as "the picker is broken".
+and **on the host** (`.env` → `CONTABO_IP_ADDRESS`, `REMOTE_ROOT`, `/opt/x` by default), which is what
+actually renders. Two copies drift the moment someone drops a new clip in `jephtah/` and forgets to send
+it — and the symptom is a video that keeps using the same old footage, which is easy to misread as "the
+picker is broken".
 
 So this compares file name + size on both sides and transfers only what differs, including the manifests in
 `config/scenes/`. It is safe to run repeatedly, and `--dry-run` shows the plan first.
@@ -31,7 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import vps  # noqa: E402  — reuses the project's own credential chain and connection code
 
-REMOTE_ROOT = "/root/X"
+REMOTE_ROOT = vps.CFG["root"]
 MANIFESTS = ("jephter", "emmanuel")
 
 
@@ -44,7 +45,7 @@ def local_tree(folder: Path) -> dict[str, int]:
 
 
 def remote_tree(client, folder: str) -> dict[str, int]:
-    """{relative posix path: size} under /root/X/<folder>, from the far side."""
+    """{relative posix path: size} under <REMOTE_ROOT>/<folder>, from the far side."""
     cmd = (f"cd {REMOTE_ROOT}/{folder} 2>/dev/null && "
            f"find . -type f -printf '%P\\t%s\\n' || true")
     _stdin, stdout, _stderr = client.exec_command(cmd, timeout=120)

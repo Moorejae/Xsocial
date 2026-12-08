@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""Install what the video pipeline needs on this project's VPS, and prove it works.
+"""Install what the video pipeline needs on this project's host, and prove it works.
 
-Run against `169.58.212.7` only (from `.env`). Verified 2026-10-27: that box had nginx and no
-**ffmpeg at all**, and only the `dejavu` font family — so a render there would have failed at the
-first cut, or produced captions in the wrong face with no warning.
+The host is `CONTABO_IP_ADDRESS` in `.env`; the tree is `REMOTE_ROOT` (`/opt/x` by default). The
+project shares that machine with other products, so nothing here installs into a system path it does
+not own: the brand fonts go to `<REMOTE_ROOT>/fonts`, and the distro's ffmpeg is used as it is.
 
-    python scripts\\bootstrap_vps.py            # install + verify
+    python scripts\\bootstrap_vps.py            # install (if needed) + verify
     python scripts\\bootstrap_vps.py --check    # verify only
 
-What it installs, and why each is needed:
+What it checks, and why each is needed:
 
-| Package | Why |
+| Item | Why |
 | :--- | :--- |
-| `ffmpeg` | cuts, concat, the `subtitles` filter that burns captions, `drawtext` for the watermark |
+| `ffmpeg` | cuts, concat, the `subtitles` filter that burns captions, `drawtext` for the watermark, `amix`/`alimiter` for the mix |
 | `fonts-liberation` | a fallback Latin face so libass never renders tofu before our font is copied in |
-| `python3`, `python3-pip` | the pipeline itself |
+| `python3` | the pipeline itself |
 
-The project fonts are copied to `/opt/x/fonts` rather than installed system-wide: the caption face is
-part of the brand, and a system-wide Jost would silently change every other tool that asks for it.
+The project fonts are copied to `<REMOTE_ROOT>/fonts` rather than installed system-wide: the caption
+face is part of the brand, and a system-wide Jost would silently change every other tool that asks
+for it.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ for stream in (sys.stdout, sys.stderr):
 
 import vps  # noqa: E402
 
-REMOTE_ROOT = "/opt/x"
+REMOTE_ROOT = vps.CFG["root"]
 
 INSTALL = f"""
 set -euo pipefail

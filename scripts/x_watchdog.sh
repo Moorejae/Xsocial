@@ -1,11 +1,15 @@
 #!/bin/sh
-# systemd entry point for the watchdog (the pipeline runs on the VPS, not the laptop).
+# systemd entry point for the watchdog (the pipeline runs on the host, not the laptop).
 # Everything is appended, because a watchdog whose own output vanished would be exactly the failure it
 # exists to catch.
+#
+# The root is derived from this file's own location, so a checkout at /opt/x, /root/X or anywhere
+# else runs unchanged.
 set -u
-cd /root/X || exit 1
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
+cd "$ROOT" || exit 1
 mkdir -p out
-PY=/root/X/.venv/bin/python
+PY="$ROOT/.venv/bin/python"
 
 # The project's own tests first, as the publisher does. A watchdog that has drifted from the code it
 # watches reports "healthy" with stale rules, which is worse than no watchdog at all. Only a failure

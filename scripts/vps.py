@@ -1,4 +1,4 @@
-"""Run anything on this project's VPS, safely and without printing a credential.
+"""Run anything on this project's host, safely and without printing a credential.
 
 Why this exists rather than a bare `ssh` call: the command is uploaded as a file and executed with
 bash, so there is no quoting layer between PowerShell, SSH and the remote shell. That is where `$`,
@@ -6,12 +6,14 @@ backticks, quotes and `&&` get silently mangled, and a mangled command that half
 than one that fails.
 
 Reads connection details from the project's .env file. Never prints the password or the key contents.
+The remote tree is `REMOTE_ROOT` in .env (default `/opt/x`); nothing in this project lives under
+another project's directory.
 
 Usage:
   python scripts\\vps.py --check
   python scripts\\vps.py "hostname; uptime"
   python scripts\\vps.py --file deploy.sh
-  python scripts\\vps.py --put local.txt /root/local.txt
+  python scripts\\vps.py --put local.txt {root}/local.txt
   python scripts\\vps.py --install-key C:\\Users\\me\\.ssh\\id_ed25519.pub
 """
 import argparse
@@ -47,6 +49,7 @@ CFG = {
     "password": read_env(ENV_FILE, "CONTABO_LOGIN_PASSWORD"),
     "key": read_env(ENV_FILE, "CONTABO_SSH_KEY_PATH"),
     "remote_dir": read_env(ENV_FILE, "REMOTE_SCRIPT_DIR") or "/tmp",
+    "root": (read_env(ENV_FILE, "REMOTE_ROOT") or "/opt/x").rstrip("/"),
 }
 
 
