@@ -4,6 +4,45 @@ Newest first. Every change gets an entry, with evidence. See [AGENTS.md](AGENTS.
 
 ---
 
+## 2026-12-15 (distinct publish-time titles for Jephter and Emmanuel; deployment pending)
+
+**Skills loaded:** `x-video-pipeline` (the two channel voices and title leak guard), `x-gemini-key-pool` (workflow-isolated
+keys and transient provider failures), `x-publishing` (upload ledger and claim-before-side-effect), `x-vps-deploy`
+(shared-host boundary and safe pull), `social-scheduling` (explicit timezone and retry semantics),
+`build-fallbacks` (bounded retries and visible failure), `qa` (behavior-based verification),
+`vps-access-keys` and `contabo-vps` (host-key access only; no credential values read).
+
+**Plane(s):** this folder and `178.18.245.136:/opt/x`.
+
+**Asked:** apply the title fix to X because Jephter and Emmanuel were still publishing repetitive titles.
+
+### Observed
+
+The production publish ledger contains 32 posts. Recent Jephter titles repeatedly used first-person "I..." claims;
+Emmanuel titles repeatedly reused command openings. The titles were the narration's first line, not separately
+generated metadata.
+
+### Changed locally
+
+- `youtube_upload.py` generates a script-grounded title at upload time using that workflow's own Gemini pool.
+- Exact and near repeats are checked against the full published/reserved title history across both X channels.
+  The chosen title is atomically reserved with the file-hash claim before upload; ForChi's metadata path is unchanged.
+- Title generation is bounded to three candidates and fails closed. Provider-busy/network errors return `75`, which
+  the scheduler treats as a transient retry without spending the slot's hard attempt.
+- Focused tests cover repeated structures, full-history duplicate detection, cross-channel reservations, fail-closed
+  behavior, and transient propagation. The publishing and video-pipeline skills now document the rule.
+
+### Verified locally
+
+```text
+python tests\run_tests.py                         -> 83 passed, 0 failed
+python scripts\youtube_upload.py --selftest        -> passed; no upload, no credential
+py_compile changed Python modules and tests        -> passed
+git diff --check                                  -> passed
+```
+
+No live Gemini request or YouTube upload was made. Deployment and the host-side test run are pending.
+
 ## 2026-12-08 (the VPS was deleted; the pipeline moved to the shared host, in a tree of its own)
 
 **Skills loaded:** `x-vps-deploy` (what git cannot carry, the CRLF trap, and the ledger ordering that stops two

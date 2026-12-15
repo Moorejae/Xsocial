@@ -37,18 +37,23 @@ import contextlib
 import json
 import mimetypes
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import x_ffmpeg as xf  # noqa: E402
+import gemini_keys as gk  # noqa: E402
 
 CONFIG = ROOT / "config" / "workflows.json"
 SECRETS = ROOT / "secrets" / "youtube"
@@ -59,6 +64,10 @@ UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 API = "https://www.googleapis.com/youtube/v3"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CATEGORY_PEOPLE_BLOGS = "22"
+TITLE_WORKFLOWS = ("jephter", "emmanuel")
+TITLE_ATTEMPTS = 3
+TITLE_SIMILARITY_THRESHOLD = 0.76
+EXIT_TRANSIENT = 75
 
 
 ENV_FILE = ROOT / ".env"
@@ -328,15 +337,96 @@ def mutate_ledger(fn, path: Path | None = None):
         return result
 
 
-def claim(ledger: dict | None, workflow: str, file_hash: str, path: Path | None = None) -> None:
+def title_words(title: str) -> list[str]:
+    return re.findall(r"\w+", str(title).casefold())
+
+
+def title_history(ledger: dict, *, exclude_claim: str | None = None) -> list[dict]:
+    records = []
+    for entry in ledger.get("published", []):
+        workflow = entry.get("workflow")
+        title = entry.get("title")
+        if workflow in TITLE_WORKFLOWS and title:
+            records.append({"workflow": workflow, "title": str(title), "at": entry.get("at", "")})
+    for key, entry in ledger.get("claims", {}).items():
+        workflow = key.partition(":")[0]
+        title = entry.get("title")
+        if (key != exclude_claim and workflow in TITLE_WORKFLOWS and title
+                and entry.get("status") in ("claimed", "uploaded")):
+            records.append({"workflow": workflow, "title": str(title), "at": entry.get("at", "")})
+
+    records.sort(key=lambda item: str(item.get("at", "")))
+    unique = {}
+    for item in records:
+        normalized = " ".join(title_words(item["title"]))
+        if normalized:
+            key = (item["workflow"], normalized)
+            unique.pop(key, None)
+            unique[key] = item
+    return list(unique.values())
+
+
+def title_is_distinct(title: str, workflow: str, history: list[dict]) -> bool:
+    if workflow not in TITLE_WORKFLOWS:
+        raise ValueError(f"title uniqueness is only configured for {TITLE_WORKFLOWS}")
+    candidate = title.strip()
+    words = title_words(candidate)
+    if (not candidate or len(candidate) > 90 or not 4 <= len(words) <= 10
+            or any(ord(char) < 32 for char in candidate)
+            or "#" in candidate
+            or any(unicodedata.category(char) == "So" for char in candidate)
+            or re.match(r"^(title|hook|here is|here's)\b", candidate, re.IGNORECASE)):
+        return False
+
+    normalized = " ".join(words)
+    for entry in history:
+        old_words = title_words(entry.get("title", ""))
+        old_normalized = " ".join(old_words)
+        if not old_normalized:
+            continue
+        if normalized == old_normalized or words[:3] == old_words[:3]:
+            return False
+        if SequenceMatcher(None, normalized, old_normalized).ratio() >= TITLE_SIMILARITY_THRESHOLD:
+            return False
+
+    recent_same = [item for item in history if item.get("workflow") == workflow][-12:]
+    if workflow == "jephter":
+        first_person_titles = sum(title_words(item.get("title", ""))[:1] == ["i"]
+                                  for item in recent_same)
+        if words[0] == "i" and first_person_titles >= 3:
+            return False
+    else:
+        openings = Counter(title_words(item.get("title", ""))[0]
+                           for item in recent_same if title_words(item.get("title", "")))
+        if openings.get(words[0], 0) >= 2:
+            return False
+    return True
+
+
+class DuplicateTitleError(RuntimeError):
+    pass
+
+
+def claim(ledger: dict | None, workflow: str, file_hash: str, path: Path | None = None,
+          *, title: str | None = None) -> None:
     """Write the claim and flush it BEFORE the upload starts."""
     key = f"{workflow}:{file_hash}"
 
     def apply(data: dict) -> None:
-        data.setdefault("claims", {})[key] = {
+        if (title and workflow in TITLE_WORKFLOWS
+                and not title_is_distinct(title, workflow, title_history(data, exclude_claim=key))):
+            raise DuplicateTitleError("title is already published or reserved")
+        claims = data.setdefault("claims", {})
+        existing = claims.get(key, {})
+        entry = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "status": "claimed",
         }
+        if title:
+            entry["title"] = title
+        elif existing.get("title"):
+            entry["title"] = existing["title"]
+        claims[key] = entry
 
     mutate_ledger(apply, path)
     if ledger is not None:
@@ -367,8 +457,9 @@ def hash_file(path: Path) -> str:
 # metadata and upload
 # --------------------------------------------------------------------------------------
 
-def metadata_for(workflow: str, script: dict | None, channel_name: str | None = None) -> dict:
-    """Title, description and tags. The first line of the script becomes the hook.
+def metadata_for(workflow: str, script: dict | None, channel_name: str | None = None,
+                 *, title_override: str | None = None) -> dict:
+    """Title, description and tags. X can supply a distinct generated title; the script hook is fallback.
 
     `privacyStatus` here is a placeholder that `main()` overwrites with the requested privacy — it is
     **public**, not private, so a caller that forgets to set it publishes rather than hides. A private
@@ -378,9 +469,9 @@ def metadata_for(workflow: str, script: dict | None, channel_name: str | None = 
     YouTube channel's own name are not the same thing: the emmanuel workflow posts to a channel called
     "Brown Cinema", and a description signed "Emmanuel" on that channel is a mismatch a viewer sees.
 
-    The hook is validated, not trusted. On 2026-11-02 a leaked model instruction (`target 85, max 95).`)
-    became the public title of a published video, so a line that is not speech is replaced instead of
-    being shipped.
+    The fallback hook is validated, not trusted. On 2026-11-02 a leaked model instruction
+    (`target 85, max 95).`) became the public title of a published video, so a line that is not speech
+    is replaced instead of being shipped.
     """
     wf = json.loads(CONFIG.read_text(encoding="utf-8")).get(workflow, {})
     wf = {k: v for k, v in wf.items() if not k.startswith("_")}
@@ -396,7 +487,8 @@ def metadata_for(workflow: str, script: dict | None, channel_name: str | None = 
                 break
     except Exception:                                        # noqa: BLE001 - never block a publish
         hook = (lines[0].rstrip(".") if lines else "")
-    title = (hook[:92] + "…") if len(hook) > 92 else (hook or f"{channel} — a short about love")
+    title = title_override or ((hook[:92] + "…") if len(hook) > 92
+                               else (hook or f"{channel} — a short about love"))
     body = "\n".join(lines) if lines else ""
     description = (
         f"{body}\n\n"
@@ -413,6 +505,76 @@ def metadata_for(workflow: str, script: dict | None, channel_name: str | None = 
         },
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }
+
+
+TITLE_SYSTEM = """You write concise, original YouTube Shorts titles about love and relationships.
+Be emotionally specific, faithful to the script, and intriguing without exaggerating. Return only the title."""
+
+
+def reserve_unique_title(workflow: str, script: dict | None, file_hash: str,
+                         channel_name: str | None = None, path: Path | None = None) -> tuple[dict, dict]:
+    if workflow not in TITLE_WORKFLOWS:
+        raise ValueError(f"title generation is only configured for {TITLE_WORKFLOWS}")
+
+    import x_script as xs
+
+    lines = [str(line).strip() for line in ((script or {}).get("lines") or [])
+             if str(line).strip() and xs.is_speech(str(line).strip())]
+    if not lines:
+        raise gk.GeminiError(f"{workflow}: no usable script lines for a unique title; refusing upload")
+
+    wf = json.loads(CONFIG.read_text(encoding="utf-8")).get(workflow, {})
+    channel = channel_name or wf.get("channel_name", workflow.title())
+    pool = gk.pool_for(workflow)
+
+    for attempt in range(TITLE_ATTEMPTS):
+        ledger = load_ledger(path)
+        history = title_history(ledger)
+        recent = "\n".join(f"- [{item['workflow']}] {item['title']}" for item in history[-20:]) or "(none)"
+        if workflow == "jephter":
+            voice = ("Keep a quiet, confessional emotional turn. Vary the title structure; avoid the "
+                     "'I ... myself that ...' pattern and, when recent titles begin with I, do not begin with I.")
+        else:
+            voice = ("Keep it direct and practical, like a deliberate act of love. Vary the opening action; "
+                     "do not reuse an imperative verb that appears repeatedly in recent titles.")
+        retry_note = ("\nThe previous candidate was rejected for repetition or format. Choose a distinctly "
+                      "different framing." if attempt else "")
+        prompt = (
+            f"Create one title for the {channel} channel ({workflow}).\n"
+            f"Channel voice: {voice}\n"
+            "Use the script's central tension or action, not a generic romance slogan. Do not copy or lightly "
+            "paraphrase a spoken sentence. Use 4-10 words and no more than 90 characters. No hashtags, emoji, "
+            "quotes, labels, or commentary. Return exactly one line.\n\n"
+            f"Recent titles from both X channels; do not repeat, paraphrase, or reuse their opening structure:\n"
+            f"{recent}\n\nScript:\n" + "\n".join(lines) + retry_note
+        )
+        raw = pool.generate(prompt, system=TITLE_SYSTEM, temperature=0.85,
+                            max_output_tokens=96, thinking_budget=0, total_timeout=75.0)
+        returned = [line.strip() for line in raw.splitlines() if line.strip()]
+        candidate = returned[0].strip("`\"' ") if len(returned) == 1 else ""
+        if candidate.casefold().startswith("title:"):
+            candidate = candidate.split(":", 1)[1].strip().strip("`\"' ")
+        candidate_normalized = " ".join(title_words(candidate))
+        script_echo = any(
+            candidate_normalized == " ".join(title_words(line))
+            or SequenceMatcher(None, candidate_normalized, " ".join(title_words(line))).ratio() >= 0.9
+            for line in lines
+        )
+        if not title_is_distinct(candidate, workflow, history) or script_echo:
+            print(f"  [{workflow}] title candidate {attempt + 1} rejected; requesting a distinct title",
+                  file=sys.stderr)
+            continue
+        meta = metadata_for(workflow, script, channel_name=channel_name, title_override=candidate)
+        try:
+            claim(ledger, workflow, file_hash, path, title=candidate)
+        except DuplicateTitleError:
+            print(f"  [{workflow}] title history changed during generation; requesting a fresh title",
+                  file=sys.stderr)
+            continue
+        return meta, ledger
+
+    raise gk.GeminiError(
+        f"{workflow}: no distinct title after {TITLE_ATTEMPTS} attempts; refusing upload")
 
 
 def upload(token: str, path: Path, meta: dict, timeout: float = 1800.0) -> dict:
@@ -569,8 +731,6 @@ def main() -> int:
             data = json.loads(rp.read_text(encoding="utf-8"))
             script = {"lines": data.get("phrases") or data.get("lines") or []}
 
-    meta = metadata_for(a.workflow, script, channel_name=ch["title"] if ch.get("id") else None)
-    meta["status"]["privacyStatus"] = a.privacy
     digest = hash_file(path)
     ledger = load_ledger()
     done = already_done(ledger, a.workflow, digest)
@@ -579,14 +739,29 @@ def main() -> int:
               f"({done.get('video_id') or 'no id'}, {done.get('at')}). Use --force only if you are sure.")
         return 3
 
+    channel_name = ch["title"] if ch.get("id") else None
+    if a.workflow in TITLE_WORKFLOWS:
+        try:
+            meta, ledger = reserve_unique_title(a.workflow, script, digest, channel_name=channel_name)
+        except gk.PoolExhausted as exc:
+            if gk.is_transient(exc):
+                print(f"TRANSIENT: {exc}", file=sys.stderr)
+                return EXIT_TRANSIENT
+            raise
+    else:
+        meta = metadata_for(a.workflow, script, channel_name=channel_name)
+    meta["status"]["privacyStatus"] = a.privacy
+
     print(f"  title: {meta['snippet']['title']}")
     print(f"  privacy: {a.privacy}   size: {path.stat().st_size // 1024} KB   sha: {digest}")
     if a.dry_run:
         print("  --dry-run: claim written, nothing uploaded")
-        claim(ledger, a.workflow, digest)
+        if a.workflow not in TITLE_WORKFLOWS:
+            claim(ledger, a.workflow, digest)
         return 0
 
-    claim(ledger, a.workflow, digest)          # BEFORE the side effect
+    if a.workflow not in TITLE_WORKFLOWS:
+        claim(ledger, a.workflow, digest)      # BEFORE the side effect
     started = time.time()
     resp = upload(token, path, meta)
     vid = resp.get("id")
@@ -614,7 +789,9 @@ def main() -> int:
             "status": "uploaded",
         }
         data.setdefault("published", []).append({
-            "workflow": a.workflow, "video_id": vid, "title": info["title"],
+            "workflow": a.workflow, "video_id": vid,
+            "title": (inserted.get("title") or meta["snippet"]["title"])
+            if a.workflow in TITLE_WORKFLOWS else info["title"],
             "privacy": info["privacy"],
             "file": str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path),
             "seconds": round(time.time() - started, 1),

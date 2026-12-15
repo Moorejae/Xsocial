@@ -153,6 +153,23 @@ def test_produce_keeps_a_real_failure_hard():
         sch.subprocess.run = original
 
 
+def test_post_wraps_exit_75_as_transient():
+    class FakeRun:
+        returncode = 75
+
+    original = sch.subprocess.run
+    sch.subprocess.run = lambda *a, **k: FakeRun()
+    try:
+        try:
+            sch.post("jephter", Path("out/jephter/test.mp4"), "public", dry_run=False)
+        except sch.TransientRender as exc:
+            assert "provider" in str(exc)
+        else:
+            raise AssertionError("a title-provider outage must use the scheduler's transient retry")
+    finally:
+        sch.subprocess.run = original
+
+
 def test_every_workflow_defines_the_transient_settings():
     cfg = json.loads((Path(__file__).resolve().parent.parent / "config" / "workflows.json")
                      .read_text(encoding="utf-8"))

@@ -216,6 +216,8 @@ def post(workflow: str, video: Path, privacy: str, dry_run: bool,
     if dry_run:
         cmd.append("--dry-run")
     r = subprocess.run(cmd, text=True, errors="replace")
+    if r.returncode == 75:
+        raise TransientRender("title generator provider temporarily unavailable")
     return r.returncode
 
 

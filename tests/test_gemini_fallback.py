@@ -138,6 +138,23 @@ def test_a_bad_request_still_fails_fast_and_is_not_transient():
         gk._request = original
 
 
+def test_a_network_failure_is_transient_for_text_and_tts():
+    fake = _Fake([0])
+    original = _with_fake(fake)
+    try:
+        pool = _pool()
+        for operation in (lambda: pool.generate("write something"),
+                          lambda: pool.generate_audio("say this", voice="Leda")):
+            try:
+                operation()
+            except gk.PoolExhausted as exc:
+                assert exc.transient is True, "HTTP 0 is a network failure and should be retried soon"
+            else:
+                raise AssertionError("an unreachable provider must raise, not return empty content")
+    finally:
+        gk._request = original
+
+
 def test_the_wall_clock_budget_still_bounds_a_busy_provider():
     """Retrying harder must not become hanging. A zero budget must raise as transient immediately."""
     fake = _Fake([503])

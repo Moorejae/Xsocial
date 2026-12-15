@@ -355,7 +355,7 @@ class GeminiPool:
         # Everything failed. Whether that is worth retrying later depends on WHY: a busy provider is
         # transient and the scheduler should try again shortly, while an exhausted pool or a rejected
         # request wants a human. The flag carries that distinction to the caller.
-        transient = "HTTP 50" in last or "on cooldown" in last
+        transient = "HTTP 50" in last or "HTTP 0" in last or "on cooldown" in last
         raise PoolExhausted(
             f"{self.workflow}: every model in the ladder failed after {self.ladder_rounds} pass(es); "
             f"last: {last}", transient=transient)
@@ -436,7 +436,7 @@ class GeminiPool:
                     log(f"[{self.workflow}] tts {last}; retrying in {delay:.1f}s")
                     time.sleep(delay)
             log(f"[{self.workflow}] tts {model} unavailable, next model in the TTS ladder")
-        transient = "HTTP 50" in last or "on cooldown" in last
+        transient = "HTTP 50" in last or "HTTP 0" in last or "on cooldown" in last
         raise PoolExhausted(f"{self.workflow}: every TTS model failed; last: {last}",
                             transient=transient)
 

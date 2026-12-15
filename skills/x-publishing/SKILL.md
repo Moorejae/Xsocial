@@ -1,6 +1,6 @@
 ---
 name: x-publishing
-description: 'Automating the YouTube posting for jephter, emmanuel and ForChi: the one client with three channels (so each channel only has to sign in), the consent step and the redirect URI that must be registered, the resumable uploader, the ledger that stops a double post, the 100-a-day videos.insert bucket, and the two ways to schedule the daily run. Load this when publishing a short, when an upload fails or is refused as a duplicate, when invalid_grant appears after about a week, when a scheduled run does nothing, or when adding a fourth channel.'
+description: 'Automating the YouTube posting for jephter, emmanuel and ForChi: the one client with three channels (so each channel only has to sign in), the consent step and the redirect URI that must be registered, the resumable uploader, the ledger that stops a double post, distinct script-grounded titles for the two X channels, the 100-a-day videos.insert bucket, and the two ways to schedule the daily run. Load this when publishing a short, when titles repeat, when an upload fails or is refused as a duplicate, when invalid_grant appears after about a week, when a scheduled run does nothing, or when adding a fourth channel.'
 ---
 
 # Publishing to YouTube
@@ -172,6 +172,18 @@ python scripts\x_publish.py --workflow both --privacy public --render-missing   
 python scripts\x_publish.py --status                                            # what has gone out
 ```
 
+### Distinct titles for Jephter and Emmanuel
+
+At upload time, `youtube_upload.py` uses that workflow's own Gemini pool to create a short title from the script,
+separate from the narration's opening line. It compares the result with the full published and reserved title history
+across both X channels, rejects exact, near-duplicate, repeated-opening and repeated-command patterns, and reserves
+the accepted title in the same locked ledger claim as the file hash before `videos.insert`. The two channels keep
+their different voices; ForChi continues using its existing metadata path.
+
+The title step is bounded to three candidates. A provider-busy response exits with `75`, which the scheduler treats
+as transient and retries in four minutes without spending the slot's hard attempt. If no distinct title can be made,
+the upload is refused rather than publishing another repeated title.
+
 `x_publish.py` is the scheduled entry point and is **idempotent**: if a video was published for that workflow
 today it stops; if the newest render is not from today it refuses unless `--render-missing`; if the exact
 bytes have already been uploaded it refuses.
@@ -197,8 +209,8 @@ Use the code path, never an editor:
 python -c "import sys;sys.path.insert(0,'scripts');import youtube_upload as yt;print(yt.mutate_ledger(lambda d: sorted(d['claims'])))"
 ```
 
-A claim is written by `--dry-run` too, so a leftover `"status": "claimed"` with no `video_id` blocks the real
-upload with `rc=3` until it is removed — and only it:
+A claim is written by `--dry-run` too; for Jephter and Emmanuel it also reserves the generated title. A leftover
+`"status": "claimed"` with no `video_id` blocks the real upload with `rc=3` until it is removed — and only it:
 
 ```powershell
 python -c "import sys;sys.path.insert(0,'scripts');import youtube_upload as yt;print(yt.mutate_ledger(lambda d: [d['claims'].pop(k) for k in [k for k,v in d['claims'].items() if v.get('status')=='claimed' and not v.get('video_id')]]))"

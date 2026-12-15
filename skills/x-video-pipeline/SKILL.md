@@ -1,6 +1,6 @@
 ---
 name: x-video-pipeline
-description: 'The jephter/emmanuel short-video pipeline end to end: what each script does, how a clip or song is chosen, the caption and watermark setup, the ffmpeg graph, and the failure modes that have already shipped a broken video. Load this when producing a short for either channel, when a render fails or produces silence, when captions are missing or in the wrong font, when the same song or clip keeps recurring, when a script ends mid-sentence, when output exceeds 50 seconds, or before changing anything in scripts/x_*.py.'
+description: 'The jephter/emmanuel short-video pipeline end to end: what each script does, how a clip or song is chosen, the caption and watermark setup, the ffmpeg graph, and the failure modes that have already shipped a broken video. Load this when producing a short for either channel, when titles repeat, when a render fails or produces silence, when captions are missing or in the wrong font, when the same song or clip keeps recurring, when a script ends mid-sentence, when output exceeds 50 seconds, or before changing anything in scripts/x_*.py.'
 ---
 
 # The two short-video workflows
@@ -188,14 +188,15 @@ is the replacement and is what runs here.
 | `UnicodeEncodeError` mid-sweep | clip filenames are emoji; cp1252 console | `xf.utf8_stdout()` in every entry point |
 | Render stops with `PoolExhausted` | TTS/script quota genuinely spent | it is *supposed* to be loud. See `x-voice-personas` |
 | Render stops with `PoolExhausted` during a burst of `HTTP 503 (busy)` | **`503` was not in the transient set**, so one fast pass over the ladder raised it and the slot's attempts were spent — this cost both channels a day on 2026-11-03 | fixed in `gemini_keys.py`; see the transient table in `x-gemini-key-pool`. The render now exits **75** and the scheduler retries in 4 minutes without spending an attempt |
-| The script contains `**Final Polish:**` or `target 85, max 95).` | the model leaked its own instructions, and `clean_lines()` only dropped `#` headings and one-word fragments | `is_speech()` in `x_script.py` rejects markdown, trailing colons, `N, max M` ranges and instruction prefixes; `metadata_for()` validates the hook so a leak cannot become the **title** |
+| The script contains `**Final Polish:**` or `target 85, max 95).` | the model leaked its own instructions, and `clean_lines()` only dropped `#` headings and one-word fragments | `is_speech()` in `x_script.py` rejects markdown, trailing colons, `N, max M` ranges and instruction prefixes; the uploader validates both the fallback hook and generated title input |
 | A published title is nonsense like `target 85, max 95)` | same leak, and the first script line becomes the title | same guard. It happened once, to `pPpfLrRgOzU` on 2026-11-02; `videos.update` cannot fix it without `youtube.force-ssl`, so it was fixed forward instead |
+| Jephter titles keep starting "I ... myself that ..." or Emmanuel repeats an opening command | the spoken first line was also the public title, so script structure became title structure | `youtube_upload.py` generates a script-grounded title with that workflow's own Gemini pool, rejects recent exact/near repeats and repeated openings, then reserves it in the publish ledger; see `x-publishing` |
 | Video shorter than the narration | a phrase dropped but the audio kept | the renderer drops the line from **both** lists together (`phrases`, `wavs`, `durs`) |
 
 ## Verification
 
 ```powershell
-python tests\run_tests.py                       # 28 tests, offline, no network, no credential
+python tests\run_tests.py                       # 83 tests, offline, no network, no credential
 python scripts\gemini_keys.py --audit           # 8/8 key invariants, no network
 $j = Get-Content (Get-ChildItem out\jephter\*.json | Sort LastWriteTime -Desc | Select -First 1) -Raw | ConvertFrom-Json
 $j.duration_s, $j.under_cap, $j.cuts.Count, $j.song.offset

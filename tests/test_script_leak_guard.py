@@ -15,7 +15,9 @@ These tests use lines that actually occurred, so the guard is measured rather th
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -125,3 +127,125 @@ def test_the_description_does_not_carry_a_leak_either():
     desc = meta["snippet"]["description"]
     assert desc.startswith(SPEECH[0]), desc[:80]
     assert "target 85" not in desc
+
+
+def test_metadata_can_use_a_separate_generated_title():
+    meta = yt.metadata_for("jephter", {"lines": SPEECH}, title_override="The quiet was never the same as peace")
+    assert meta["snippet"]["title"] == "The quiet was never the same as peace"
+    assert meta["snippet"]["description"].startswith(SPEECH[0])
+
+
+def test_title_guard_rejects_repeated_opening_shapes_and_near_duplicates():
+    jephter_history = [
+        {"workflow": "jephter", "title": "I promised myself that staying quiet was the safest way to live"},
+        {"workflow": "jephter", "title": "I believed that depending on no one was the only way to survive"},
+        {"workflow": "jephter", "title": "I told myself that being alone was the only way to stay whole"},
+    ]
+    assert not yt.title_is_distinct(
+        "I thought that keeping my distance was the safest way to survive", "jephter", jephter_history)
+    assert yt.title_is_distinct(
+        "The heart softened when distance stopped feeling safe", "jephter", jephter_history)
+
+    emmanuel_history = [
+        {"workflow": "emmanuel", "title": "Answer their call on the first ring"},
+        {"workflow": "emmanuel", "title": "Answer their quiet calls for help"},
+    ]
+    assert not yt.title_is_distinct("Answer their next call with patience", "emmanuel", emmanuel_history)
+    assert not yt.title_is_distinct("#Love can find you after silence", "jephter", [])
+    assert not yt.title_is_distinct("💔 Love can survive quiet seasons", "jephter", [])
+
+
+def test_title_guard_keeps_the_full_history_not_only_recent_posts():
+    old_title = "Love can begin again after silence"
+    published = [{"workflow": "jephter", "title": old_title, "at": "2025-01-01T10:00:00+00:00"}]
+    published.extend({
+        "workflow": "emmanuel",
+        "title": f"A different action about love number {index}",
+        "at": f"2025-01-{index + 2:02d}T10:00:00+00:00",
+    } for index in range(70))
+    history = yt.title_history({"claims": {}, "published": published})
+    assert any(item["title"] == old_title for item in history)
+    assert not yt.title_is_distinct(old_title, "emmanuel", history)
+
+
+def test_title_generation_retries_and_reserves_the_unique_candidate():
+    existing = "Love found me when the quiet became too heavy"
+    fresh = "The quiet was never the same as peace"
+
+    class FakePool:
+        def __init__(self):
+            self.responses = iter([existing, fresh])
+            self.prompts = []
+            self.options = []
+
+        def generate(self, prompt, **kwargs):
+            self.prompts.append(prompt)
+            self.options.append(kwargs)
+            return next(self.responses)
+
+    pool = FakePool()
+    original_pool_for, original_ledger = yt.gk.pool_for, yt.LEDGER
+    with tempfile.TemporaryDirectory() as directory:
+        ledger_path = Path(directory) / "ledger.json"
+        ledger_path.write_text(json.dumps({
+            "claims": {},
+            "published": [{"workflow": "jephter", "title": existing, "at": "2026-12-15T10:00:00+00:00"}],
+        }), encoding="utf-8")
+        yt.LEDGER = ledger_path
+        yt.gk.pool_for = lambda workflow: pool
+        try:
+            meta, _ = yt.reserve_unique_title(
+                "jephter",
+                {"lines": ["I kept calling the distance peace.", "Love asked me to stay present."]},
+                "abc123",
+                channel_name="Chinedu Jephtah",
+                path=ledger_path,
+            )
+            saved = yt.load_ledger(ledger_path)
+            try:
+                yt.claim(saved, "emmanuel", "other-file", ledger_path, title=fresh)
+            except yt.DuplicateTitleError:
+                pass
+            else:
+                raise AssertionError("the ledger must reserve a title across both X workflows")
+            yt.claim(saved, "jephter", "abc123", ledger_path)
+            assert yt.load_ledger(ledger_path)["claims"]["jephter:abc123"]["title"] == fresh
+        finally:
+            yt.gk.pool_for, yt.LEDGER = original_pool_for, original_ledger
+
+    assert meta["snippet"]["title"] == fresh
+    assert len(pool.prompts) == 2, "a repeated candidate must be regenerated"
+    assert existing in pool.prompts[0]
+    assert pool.options[0]["total_timeout"] == 75.0
+    assert pool.options[0]["thinking_budget"] == 0
+    assert saved["claims"]["jephter:abc123"]["title"] == fresh
+    assert any(item["title"] == fresh for item in yt.title_history(saved))
+
+
+def test_repeated_generated_titles_fail_closed_without_claiming_upload():
+    duplicate = "Love found me when the quiet became too heavy"
+
+    class FakePool:
+        def generate(self, prompt, **kwargs):
+            return duplicate
+
+    original_pool_for = yt.gk.pool_for
+    with tempfile.TemporaryDirectory() as directory:
+        ledger_path = Path(directory) / "ledger.json"
+        ledger_path.write_text(json.dumps({
+            "claims": {},
+            "published": [{"workflow": "jephter", "title": duplicate}],
+        }), encoding="utf-8")
+        yt.gk.pool_for = lambda workflow: FakePool()
+        try:
+            try:
+                yt.reserve_unique_title("jephter", {"lines": SPEECH}, "blocked", path=ledger_path)
+            except yt.gk.GeminiError as exc:
+                assert "refusing upload" in str(exc)
+            else:
+                raise AssertionError("three repeated candidates must not reach upload")
+            saved = yt.load_ledger(ledger_path)
+        finally:
+            yt.gk.pool_for = original_pool_for
+
+    assert "jephter:blocked" not in saved.get("claims", {})
