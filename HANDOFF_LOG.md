@@ -49,8 +49,11 @@ No live Gemini request or YouTube upload was made.
   `x-daily.timer` and `x-watchdog.timer`.
 - On `vmi3576435`, the complete offline suite reported **83 passed, 0 failed**. The uploader selftest passed and
   confirmed nothing was uploaded or credential-touched.
-- Final host checks: `HEAD=9d4bc33`; both X timers active; `x-daily.service` inactive; zero tracked modifications;
-  51 pre-existing untracked files preserved.
+- At code-deploy verification: `HEAD=9d4bc33`; both X timers active; `x-daily.service` inactive; zero tracked
+  modifications; 51 pre-existing untracked files preserved.
+- Fast-forwarded the handoff-only follow-up as `2b4a872` without restarting services. Current host `HEAD=2b4a872`,
+  with runtime code unchanged from parent `9d4bc33`; both X timers remain active, tracked modifications remain zero,
+  and all 51 untracked files remain.
 - No scheduled upload was triggered. The first real post-deploy title and any view impact remain unverified; posting
   times and channel prompts were unchanged.
 
