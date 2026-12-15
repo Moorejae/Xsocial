@@ -4,7 +4,7 @@ Newest first. Every change gets an entry, with evidence. See [AGENTS.md](AGENTS.
 
 ---
 
-## 2026-12-15 (distinct publish-time titles for Jephter and Emmanuel; deployment pending)
+## 2026-12-15 (distinct publish-time titles for Jephter and Emmanuel; deployed)
 
 **Skills loaded:** `x-video-pipeline` (the two channel voices and title leak guard), `x-gemini-key-pool` (workflow-isolated
 keys and transient provider failures), `x-publishing` (upload ledger and claim-before-side-effect), `x-vps-deploy`
@@ -41,7 +41,18 @@ py_compile changed Python modules and tests        -> passed
 git diff --check                                  -> passed
 ```
 
-No live Gemini request or YouTube upload was made. Deployment and the host-side test run are pending.
+No live Gemini request or YouTube upload was made.
+
+### Deployed and verified on host
+
+- Fast-forwarded `/opt/x` from `7216560` to `9d4bc33`; no path outside `/opt/x` was changed. Restarted only
+  `x-daily.timer` and `x-watchdog.timer`.
+- On `vmi3576435`, the complete offline suite reported **83 passed, 0 failed**. The uploader selftest passed and
+  confirmed nothing was uploaded or credential-touched.
+- Final host checks: `HEAD=9d4bc33`; both X timers active; `x-daily.service` inactive; zero tracked modifications;
+  51 pre-existing untracked files preserved.
+- No scheduled upload was triggered. The first real post-deploy title and any view impact remain unverified; posting
+  times and channel prompts were unchanged.
 
 ## 2026-12-08 (the VPS was deleted; the pipeline moved to the shared host, in a tree of its own)
 

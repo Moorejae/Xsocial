@@ -471,7 +471,7 @@ anything about permissions.
 - [ ] Any new knowledge is a skill (written or extended), not just a paragraph in the handoff.
 - [ ] No credential appears anywhere in the transcript or the repository.
 - [ ] `git config core.hooksPath` returns `.githooks`, so the pre-commit guard is armed in this clone.
-- [ ] Nothing you did touched `178.18.245.136`.
+- [ ] Nothing outside `/opt/x` and the three X units was touched on `178.18.245.136`.
 
 ---
 
