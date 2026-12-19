@@ -33,7 +33,8 @@ python tests\run_tests.py -> 85 passed, 0 failed
 python scripts\youtube_upload.py --selftest -> passed (no upload, no credential)
 ```
 
-No live Gemini request or upload was made. Host sync and the next real post remain to be verified after deployment.
+No live Gemini request or upload was made.
+- Deployed to `/opt/x` at `0b29dea`; both X timers are active. Host suite passed **85 passed, 0 failed**; uploader selftest passed with no upload or credential touch; `x_scheduler.py --verify` showed one produce (07:00) and one post slot per channel (jephter 10:09, emmanuel 10:27 WAT with jitter). The next real post remains unverified until the scheduler uploads one.
 
 ## 2026-12-15 (distinct publish-time titles for Jephter and Emmanuel; deployed)
 
