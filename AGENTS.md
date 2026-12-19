@@ -492,7 +492,7 @@ channel's trouble never becomes the other's.
 | Media (videos, music) | separate folders per workflow, and separate labels |
 | Script shape | jephter **confesses** (first person, absent "you", claim → contradiction → turn → quiet want). emmanuel **instructs** (imperative, concrete commands, → a named standard). Neither describes a physical scene: they talk, they do not stage |
 | Song used | separate libraries; the same track never repeats within 3 videos, and the excerpt starts somewhere different every time |
-| Schedule | separate: **produce 07:00 / 14:00, post 10:00 / 17:00** Africa/Lagos, 2 videos/day each, with per-channel jitter so the two never post in the same minute |
+| Schedule | separate: **produce 07:00, post 10:00** Africa/Lagos, 1 video/day each, with per-channel jitter so the two never post in the same minute |
 | Re-authorisation mail | goes to the **operator's own inbox** — `reminder_email` in `config/workflows.json` (agumoorewe@gmail.com), the same address ForChi's `EMAIL_TO` uses — on **day 4 and day 5** of the refresh token's 7-day life, never before 09:00, one mail per channel. `channel_email` is the client's address and is **not** used for reminders. See `x-watchdog` |
 | OAuth app status | **Testing, by the owner's decision** (2026-11-01), deliberately, for both X channels and for ForChi. So the 7-day token cliff is the standing policy: re-auth mails on day 4/5 are the mechanism, not a stopgap |
 
@@ -516,7 +516,7 @@ waterfall as ForChi (a key that is refused or out of quota is demoted, and the n
 | `scripts/forchi_proof.py` | runs ForChi's chain in an X writing format and delivers the mp4 to Downloads | `python scripts\forchi_proof.py --format both` |
 | `scripts/youtube_upload.py` | resumable upload, ledger-guarded, private by default | `python scripts\youtube_upload.py --workflow jephter --check` |
 | `scripts/x_publish.py` | one-shot publish of what exists: render if missing, upload once, never twice | `python scripts\x_publish.py --workflow both` |
-| `scripts/x_scheduler.py` | the daily schedule: produce 07:00/14:00, post 10:00/17:00 with per-channel jitter, 2/day each | `python scripts\x_scheduler.py --verify` |
+| `scripts/x_scheduler.py` | the daily schedule: produce 07:00, post 10:00 with per-channel jitter, 1/day each | `python scripts\x_scheduler.py --verify` |
 | `scripts/x_daily.cmd` | **disabled legacy.** The Windows entry point, kept for reference only — the host runs `x_daily.sh` now | — |
 | `scripts/x_daily.sh` | what `x-daily.timer` runs: tests first, then one `--once --privacy public` pass | `python scripts\vps.py "tail -20 /opt/x/out/scheduler.log"` |
 | `scripts/x_watchdog.sh` | what `x-watchdog.timer` runs: the watchdog, appended to `out/watchdog.log` | `python scripts\vps.py "tail -20 /opt/x/out/watchdog.log"` |

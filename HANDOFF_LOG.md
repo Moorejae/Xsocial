@@ -4,6 +4,37 @@ Newest first. Every change gets an entry, with evidence. See [AGENTS.md](AGENTS.
 
 ---
 
+## 2026-12-19 (one post/day per channel; keyword descriptions and generated thumbnails)
+
+**Skills loaded:** `x-publishing` (title/description/upload path), `x-video-pipeline` (render and ledger
+integration), `social-scheduling` (slot maths and timezone), `build-fallbacks` (non-fatal thumbnail and bounded
+retries), `qa` (behaviour-based checks), `credential-hygiene` (no env/secret reads).
+
+**Plane(s):** this folder and `178.18.245.136:/opt/x`.
+
+**Asked:** reduce both X channels to one video per day; fix title/thumbnail packaging; add a keyword-rich channel
+description with no em dashes for every video posted.
+
+### Changed
+
+- `config/workflows.json`: both workflows move from two daily slots to `daily_count: 1`, produce 07:00 and post
+  10:00 Africa/Lagos (per-channel jitter unchanged). Added `channel_description` and `keywords` per workflow.
+- `youtube_upload.py`: video descriptions now include the channel description, a `Topics:` keyword line and hashtags,
+  with em/en dashes removed. Tags come from the workflow keywords. A 1080x1920 thumbnail is generated from the
+  uploaded video frame with the title overlaid and set with `thumbnails.set`; thumbnail failure is non-fatal.
+- `x_scheduler.py`, `x_watchdog.py`: defaults and wording now assume one post per channel per day.
+- Added `tests/test_schedule_and_metadata.py`; updated `x-publishing` and `AGENTS.md` schedule wording.
+
+### Verified locally
+
+```text
+py_compile scripts/x_scheduler.py scripts/youtube_upload.py scripts/x_watchdog.py -> passed
+python tests\run_tests.py -> 85 passed, 0 failed
+python scripts\youtube_upload.py --selftest -> passed (no upload, no credential)
+```
+
+No live Gemini request or upload was made. Host sync and the next real post remain to be verified after deployment.
+
 ## 2026-12-15 (distinct publish-time titles for Jephter and Emmanuel; deployed)
 
 **Skills loaded:** `x-video-pipeline` (the two channel voices and title leak guard), `x-gemini-key-pool` (workflow-isolated

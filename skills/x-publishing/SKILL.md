@@ -104,7 +104,7 @@ unticked. On 2026-11-01 the two channels came back like this:
 So `youtube_upload.py` now prints `granted scopes:` on every run and refuses early when `youtube.upload` is
 missing, and `credential_ready()` in `x_scheduler.py` gates on that scope rather than on the presence of a
 refresh token. The reason is the failure mode: a token without upload rights refreshes perfectly, so the
-scheduler would burn all three attempts of every slot, twice a day, with a credential that looks healthy.
+scheduler would burn all three attempts of every slot, once a day, with a credential that looks healthy.
 
 ```powershell
 python scripts\youtube_upload.py --workflow emmanuel --check   # prints the granted scopes, uploads nothing
@@ -184,6 +184,10 @@ The title step is bounded to three candidates. A provider-busy response exits wi
 as transient and retries in four minutes without spending the slot's hard attempt. If no distinct title can be made,
 the upload is refused rather than publishing another repeated title.
 
+Each video description now carries the workflow's `channel_description`, `keywords`/`Topics:` line and hashtags
+with no em dashes. After a successful upload the uploader generates a 1080x1920 cover from a frame with the title
+overlaid and calls `thumbnails.set`; thumbnail generation or upload failure is logged but never fails a live post.
+
 `x_publish.py` is the scheduled entry point and is **idempotent**: if a video was published for that workflow
 today it stops; if the newest render is not from today it refuses unless `--render-missing`; if the exact
 bytes have already been uploaded it refuses.
@@ -247,7 +251,7 @@ Modelled on ForChi's `slots.js` + `scheduler.js`, with two deliberate difference
 
 | ForChi | Here | Why the difference |
 | :--- | :--- | :--- |
-| renders *at* the posting slot | **produce at 07:00 / 14:00, post at 10:00 / 17:00** | a slow render or a TTS retry cannot eat the posting time |
+| renders *at* the posting slot | **produce at 07:00, post at 10:00** | a slow render or a TTS retry cannot eat the posting time |
 | fixed slots, no jitter | fixed slots **plus per-channel jitter** | the owner asked for the channels to post at different times: jephter +0-15 min, emmanuel +25-40 min, so they are ≥10 minutes apart by construction and still vary day to day |
 | 2/day, one channel | **2/day per channel** | four uploads a day across three channels is 4 of the 100 `videos.insert` calls a day |
 

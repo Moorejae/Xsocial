@@ -160,7 +160,7 @@ def check(now: datetime, max_age: float, deadline_hour: int) -> list[str]:
         posts_today = [k for k, v in ws.items()
                        if k.startswith(f"{day}:post:") and v.get("posted")]
         sched = (cfg.get(wf) or {}).get("schedule") or {}
-        hours = sched.get("post_hours") or [10, 17]
+        hours = sched.get("post_hours") or [10]
         # A posting hour that has passed, with fewer posts than slots, is overdue. The old condition
         # was `if overdue and problems == [] or (overdue and age is not None and age <= max_age)` —
         # `and`/`or` precedence made it report one channel and not the other depending on what had

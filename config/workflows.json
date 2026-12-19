@@ -9,6 +9,8 @@
     "reminder_email": "agumoorewe@gmail.com",
     "channel_email": "chineduagu598@gmail.com",
     "description": "A private publishing tool that writes, narrates and uploads short videos to one YouTube channel that its owner has authorised.",
+    "channel_description": "Quiet, honest shorts about being loved and loving back. Romantic monologues, relationship feelings, emotional healing, tender love notes, and hard truths about intimacy and heartbreak.",
+    "keywords": ["romance", "love", "relationship", "heartbreak", "intimacy", "emotional", "shorts"],
     "persona": {
       "tone": "romantic, whispery, close-mic, unhurried",
       "pace": "slow",
@@ -74,14 +76,12 @@
     },
     "schedule": {
       "timezone": "Africa/Lagos",
-      "daily_count": 2,
+      "daily_count": 1,
       "produce_hours": [
-        7,
-        14
+        7
       ],
       "post_hours": [
-        10,
-        17
+        10
       ],
       "jitter_base_minutes": 0,
       "jitter_day_span_minutes": 15,
@@ -103,6 +103,8 @@
     "reminder_email": "agumoorewe@gmail.com",
     "channel_email": "steadfast7878@gmail.com",
     "description": "A private publishing tool that writes, narrates and uploads short videos to one YouTube channel that its owner has authorised.",
+    "channel_description": "Short, practical notes on loving someone well. Relationship advice, devotion, loyalty, patience, emotional maturity, and everyday acts of love that keep a bond steady.",
+    "keywords": ["relationship", "love", "devotion", "loyalty", "dating", "romance", "shorts"],
     "persona": {
       "tone": "romantic, whispery, close-mic, unhurried",
       "pace": "slow",
@@ -168,14 +170,12 @@
     },
     "schedule": {
       "timezone": "Africa/Lagos",
-      "daily_count": 2,
+      "daily_count": 1,
       "produce_hours": [
-        7,
-        14
+        7
       ],
       "post_hours": [
-        10,
-        17
+        10
       ],
       "jitter_base_minutes": 25,
       "jitter_day_span_minutes": 15,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The daily scheduler: produce earlier, post in a jittered slot, twice a day per channel.
+"""The daily scheduler: produce earlier, post in a jittered slot, once a day per channel.
 
 Modelled on ForChi's `src/workflows/video/slots.js` + `scheduler.js`, because that design has already
 survived a production channel:
@@ -10,6 +10,8 @@ survived a production channel:
   does not push the next attempt to the following slot, ~7 hours later;
 * **a state file** so a missed slot is visible rather than silent;
 * **a self-rescheduling loop**, plus a one-pass mode for an external timer.
+
+The current cadence is one post per channel per day (owner directive 2026-12-19).
 
 Two things are different here, both owner requests (2026-11-01):
 
@@ -60,8 +62,8 @@ def load_config() -> dict:
 
 def schedule_of(wf: dict) -> dict:
     return wf.get("schedule") or {
-        "timezone": "Africa/Lagos", "daily_count": 2,
-        "produce_hours": [7, 14], "post_hours": [10, 17],
+        "timezone": "Africa/Lagos", "daily_count": 1,
+        "produce_hours": [7], "post_hours": [10],
         "jitter_base_minutes": 0, "jitter_day_span_minutes": 15,
         "max_attempts_per_slot": 3, "retry_minutes": [10, 25],
     }
@@ -104,11 +106,11 @@ def slots_for(workflow: str, wf: dict, day: datetime) -> list[dict]:
     stamp = day.strftime("%Y-%m-%d")
     out: list[dict] = []
 
-    for i, hour in enumerate(sched.get("produce_hours", [])[: int(sched.get("daily_count", 2))]):
+    for i, hour in enumerate(sched.get("produce_hours", [])[: int(sched.get("daily_count", 1))]):
         at = datetime(day.year, day.month, day.day, int(hour), 0, tzinfo=tz)
         out.append({"kind": "produce", "index": i, "at": at, "key": f"{stamp}:produce:{i}"})
 
-    for i, hour in enumerate(sched.get("post_hours", [])[: int(sched.get("daily_count", 2))]):
+    for i, hour in enumerate(sched.get("post_hours", [])[: int(sched.get("daily_count", 1))]):
         at = datetime(day.year, day.month, day.day, int(hour), 0, tzinfo=tz)
         at = at + timedelta(minutes=jitter_minutes(workflow, stamp, i, sched))
         out.append({"kind": "post", "index": i, "at": at, "key": f"{stamp}:post:{i}"})
@@ -453,7 +455,7 @@ def status() -> int:
 
 def main() -> int:
     xf.utf8_stdout()
-    ap = argparse.ArgumentParser(description="Produce early, post in a jittered slot, twice a day")
+    ap = argparse.ArgumentParser(description="Produce early, post in a jittered slot, once a day")
     ap.add_argument("--verify", action="store_true", help="show the slots and their separation")
     ap.add_argument("--tomorrow", action="store_true", help="with --verify, show tomorrow")
     ap.add_argument("--status", action="store_true", help="today's state")

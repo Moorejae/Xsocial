@@ -39,6 +39,7 @@ import mimetypes
 import os
 import re
 import sys
+import tempfile
 import time
 import unicodedata
 import urllib.error
@@ -488,19 +489,28 @@ def metadata_for(workflow: str, script: dict | None, channel_name: str | None = 
     except Exception:                                        # noqa: BLE001 - never block a publish
         hook = (lines[0].rstrip(".") if lines else "")
     title = title_override or ((hook[:92] + "…") if len(hook) > 92
-                               else (hook or f"{channel} — a short about love"))
+                               else (hook or f"{channel}: a short about love"))
     body = "\n".join(lines) if lines else ""
-    description = (
-        f"{body}\n\n"
-        f"—\n{channel}\n\n"
-        "New short every day. Made with love.\n\n"
-        "#love #relationship #romance #shorts"
-    )
+    channel_description = str(wf.get("channel_description") or "").strip()
+    keywords = [str(k).strip().lower() for k in (wf.get("keywords") or
+                ["love", "relationship", "romance", "couple", "shorts"]) if str(k).strip()]
+    keyword_line = ", ".join(keywords[:10])
+    hashtags = " ".join("#" + re.sub(r"[^a-z0-9]", "", k) for k in keywords[:4]
+                        if re.sub(r"[^a-z0-9]", "", k))
+    parts = [
+        body,
+        channel,
+        channel_description,
+        f"Topics: {keyword_line}" if keyword_line else "",
+        "New short every day. Made with love.",
+        hashtags,
+    ]
+    description = "\n\n".join(p for p in parts if p).replace("—", " ").replace("–", " ")
     return {
         "snippet": {
             "title": title[:100],
             "description": description[:4900],
-            "tags": ["love", "relationship", "romance", "couple", "shorts"],
+            "tags": keywords[:15],
             "categoryId": CATEGORY_PEOPLE_BLOGS,
         },
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
@@ -612,6 +622,58 @@ def upload(token: str, path: Path, meta: dict, timeout: float = 1800.0) -> dict:
         raise SystemExit(f"upload failed (HTTP {e.code}): {e.read().decode('utf-8', 'replace')[:300]}")
 
 
+def _wrap_thumbnail_title(text: str, width: int = 20) -> str:
+    lines, line = [], ""
+    for word in str(text or "").replace("\n", " ").split():
+        candidate = f"{line} {word}".strip()
+        if len(candidate) > width and line:
+            lines.append(line)
+            line = word
+        else:
+            line = candidate
+    if line:
+        lines.append(line)
+    return "\n".join(lines[:4])
+
+
+def make_thumbnail(video: Path, title: str, out_path: Path) -> Path:
+    """Create a 1080x1920 cover from a frame with the hook title overlaid."""
+    font = next((p for p in (ROOT / "fonts" / "Jost-Bold.ttf",
+                             Path("/opt/x/fonts/Jost-Bold.ttf")) if p.exists()), None)
+    textfile = out_path.with_suffix(".txt")
+    textfile.write_text(_wrap_thumbnail_title(title), encoding="utf-8")
+    esc = lambda value: str(value).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    draw = (f"drawtext=textfile={esc(textfile)}:fontcolor=white:fontsize=58:"
+            "borderw=5:bordercolor=black:x=(w-text_w)/2:y=h*0.12:line_spacing=10")
+    if font:
+        draw += f":fontfile={esc(font)}"
+    vf = f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,{draw}"
+    xf.run([xf.ffmpeg(), "-y", "-ss", "1", "-i", str(video), "-frames:v", "1",
+            "-vf", vf, "-q:v", "2", str(out_path)], cwd=out_path.parent, quiet=False, timeout=60)
+    if not out_path.exists() or out_path.stat().st_size < 1024:
+        raise RuntimeError("thumbnail was not written")
+    return out_path
+
+
+def set_thumbnail(token: str, video_id: str, image_path: Path) -> dict:
+    data = image_path.read_bytes()
+    req = urllib.request.Request(
+        f"{API}/thumbnails/set?videoId={video_id}",
+        data=data,
+        headers={
+            "authorization": f"Bearer {token}",
+            "content-type": "image/jpeg",
+            "content-length": str(len(data)),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"thumbnail set failed (HTTP {e.code})") from None
+
+
 def confirm(token: str, video_id: str) -> dict:
     url = f"{API}/videos?part=status,snippet&id={video_id}"
     req = urllib.request.Request(url, headers={"authorization": f"Bearer {token}"})
@@ -642,6 +704,8 @@ def selftest() -> int:
     meta = metadata_for("jephter", {"lines": ["I told myself I was fine.", "I wanted it to stay."]})
     assert meta["snippet"]["title"] == "I told myself I was fine", meta["snippet"]["title"]
     assert "I wanted it to stay." in meta["snippet"]["description"]
+    assert "—" not in meta["snippet"]["description"]
+    assert "Topics:" in meta["snippet"]["description"]
     assert meta["snippet"]["categoryId"] == CATEGORY_PEOPLE_BLOGS
     assert meta["status"]["selfDeclaredMadeForKids"] is False
     print(f"    title={meta['snippet']['title']!r}  privacy={meta['status']['privacyStatus']} (public unless told)")
@@ -768,6 +832,14 @@ def main() -> int:
     if not vid:
         raise SystemExit(f"upload returned no video id: {json.dumps(resp)[:300]}")
     info = confirm(token, vid)
+    thumbnail_set = False
+    try:
+        with tempfile.TemporaryDirectory() as thumb_dir:
+            thumb = make_thumbnail(path, meta["snippet"]["title"], Path(thumb_dir) / "thumb.jpg")
+            set_thumbnail(token, vid, thumb)
+            thumbnail_set = True
+    except Exception as exc:                                  # noqa: BLE001 - video is already live
+        print(f"  thumbnail skipped (video is live): {type(exc).__name__}: {exc}")
 
     # The insert response is the identity proof when there is no read scope to call channels.list with.
     inserted = resp.get("snippet") or {}
@@ -793,6 +865,7 @@ def main() -> int:
             "title": (inserted.get("title") or meta["snippet"]["title"])
             if a.workflow in TITLE_WORKFLOWS else info["title"],
             "privacy": info["privacy"],
+            "thumbnail": thumbnail_set,
             "file": str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path),
             "seconds": round(time.time() - started, 1),
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
